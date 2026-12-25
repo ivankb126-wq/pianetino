@@ -178,3 +178,6 @@ button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touc
 .shoot{animation:shoot 9s linear infinite}@keyframes shoot{0%,88%{transform:translate(0,0);opacity:0}90%{opacity:1}97%,100%{transform:translate(-60px,24px);opacity:0}}
 @media (max-width:345px){.slots.c4{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.group{border-top:1px solid var(--line);margin-top:12px}.group summary{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-weight:650;cursor:pointer;list-style:none}.group summary::-webkit-details-marker{display:none}.group summary span{color:var(--soft);font-weight:500}.group summary span::after{content:' +'}.group[open] summary span::after{content:' −'}
+.group .chips{padding-bottom:12px}.group .chips button{display:flex;align-items:center;text-align:left;width:100%}.group small{display:block;color:var(--soft);font-weight:500;font-size:13px}
+.few{margin-top:14px}.few .chips{margin-top:10px}.pickd{display:flex;align-items:center;gap:12px;margin-top:12px}.pickd .hitcoin{--s:58px}.pickd small{display:block;color:var(--soft)}

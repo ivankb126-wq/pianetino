@@ -121,7 +121,7 @@
       // Another rhythm is another task: the old one keeps its history, the new one starts clean.
       if (old) { old.gone = true; if (t.kind === 'job') delete t.feed; }
       delete t.last; delete t.gone;
-      S.tasks.push({ ...t, id, first: today });
+      S.tasks.push({ ...t, id, first: t.kind === 'job' && t.first > today ? t.first : today });
     }
     followToday(S, today);
   }
@@ -145,6 +145,12 @@
     }
     return out;
   }
+  /** One home job that fits the minutes someone has. Nothing that was done just now. */
+  function fits(S, today, mins, skip = []) {
+    return live(S, 'job').filter((t) => (t.mins || 20) <= mins && !ok(S, t.id, today) && !skip.includes(t.id) && gap(today, dueOn(S, t)) <= Math.min(7, t.every / 2)).sort(byDue((t) => dueOn(S, t)))[0] || null;
+  }
+  /** The next first day of a month, for jobs that belong to a season. */
+  const nextFirst = (today, month) => { const y = +today.slice(0, 4), d = `-${String(month).padStart(2, '0')}-01`; return `${y}${d}` >= today ? `${y}${d}` : `${y + 1}${d}`; };
   const jobLoad = (S) => live(S, 'job').reduce((n, t) => n + 7 / t.every, 0);
 
   // ---------- Coming back ----------
@@ -292,5 +298,5 @@
     return S;
   }
 
-  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, lastDone, dueOn, pick, schedule, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
+  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
 })(globalThis);

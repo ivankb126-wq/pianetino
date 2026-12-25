@@ -31,11 +31,11 @@ let today = R.dayAt(now());
 pull();
 
 // ---------- State of the screen ----------
-let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, apps = {}, start = null, held = false, holdTimer;
+let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, apps = {}, start = null, held = false, holdTimer;
 const viewDay = () => R.add(today, -back);
 const shortDay = (d) => `${+d.slice(8)} ${R.monthName(d).slice(0, 3)}`;
 const soon = (d) => { const n = R.gap(today, d); return n < -6 ? `ready since ${shortDay(d)}` : n < 0 ? `ready since ${R.DAYS[R.wd(d)]}` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? R.DAYS[R.wd(d)] : shortDay(d); };
-const rhythm = (n) => ({ 1: 'every day', 7: 'every week', 14: 'every 2 weeks', 30: 'every month', 60: 'every 2 months' }[n] || `every ${n} days`);
+const rhythm = (n) => ({ 1: 'every day', 7: 'every week', 14: 'every 2 weeks', 30: 'every month', 45: 'every 6 weeks', 60: 'every 2 months', 90: 'every 3 months', 180: 'twice a year', 365: 'once a year' }[n] || `every ${n} days`);
 const LOOKS = [['felt', 'Green felt'], ['velvet', 'Velvet'], ['sea', 'Deep sea'], ['coffee', 'Coffee'], ['night', 'Night'], ['day', 'Daylight'], ['blossom', 'Blossom']];
 const APP = { gym: 'Rep Coach', cook: 'Pantry Planner', italian: 'Binario' };
 const pop = (id) => popped && popped.id === id;
@@ -89,10 +89,16 @@ function planetView() {
 }
 
 // ---------- Home jobs ----------
+/** For a free moment: one job that fits, chosen by the app. */
+function spareCard() {
+  const t = few && R.fits(S, today, few.mins, few.skip);
+  return `<section class="money few"><b>Got a few minutes?</b><p class="sub">The app picks one job that fits.</p><div class="chips">${[10, 20, 40].map((n) => `<button data-few="${n}" data-k="few-${n}" aria-pressed="${!!few && few.mins === n}">${n} min</button>`).join('')}</div>${!few ? '' : t ? `<div class="pickd"><button class="hitcoin" data-now="${t.id}" data-k="now" aria-label="Done: ${esc(t.name)}">${coin(t.grade, t.icon, false)}</button><span class="grow"><b>${esc(t.name)}</b><small>${t.mins ? `About ${t.mins} min. ` : ''}Tap the coin when it is done.</small><button class="link" data-another="${t.id}" data-k="another">Another one</button></span></div>` : `<p class="sub">${few.skip.length ? 'That was all of them.' : 'Nothing at home fits right now.'} Enjoy the break.</p>`}</section>`;
+}
 function homeView() {
   const plan = R.schedule(S, today, 90), load = R.jobLoad(S);
   const jobs = R.live(S, 'job').map((t) => { const done = R.ok(S, t.id, today); return { t, done, when: Object.keys(plan).find((d) => plan[d].id === t.id && !(done && d === today)) || R.dueOn(S, t) }; }).sort((a, b) => a.when.localeCompare(b.when));
   return `<div class="head"><h1>Home jobs</h1><button class="btn main" data-new="job" data-k="newjob">Add a job</button></div><p class="sub">One a day at most. Do it late and the next one moves too, so they never pile up.</p>
+  ${spareCard()}
   <h2>Next two weeks</h2><div class="strip" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => { const d = R.add(today, i), t = plan[d]; return `<div class="${i ? '' : 'now'}">${R.DAYS[R.wd(d)].slice(0, 3)}<b>${+d.slice(8)}</b>${t ? svg(t.icon) : ''}</div>`; }).join('')}</div>
   <p class="note">${load > 7 ? `These jobs need about ${Math.round(load)} days a week, more than there are. Give some a longer rhythm.` : `Together these take about ${Math.round(load)} days out of 7.${load > 6 ? ' That is nearly full.' : ''}`}</p>
   <h2>All jobs</h2><div class="rows">${jobs.map(({ t, done, when }) => `<button class="row" data-edit="${t.id}" data-k="e-${t.id}"><span style="--s:44px">${coin(t.grade, t.icon, done)}</span><span class="grow"><b>${esc(t.name)}</b><small>${cap(rhythm(t.every))}${t.mins ? `, ${t.mins} min` : ''}</small></span><span class="when">${done ? 'Done today' : cap(soon(when))}</span></button>`).join('') || '<p class="sub" style="padding:10px 0">No home jobs yet.</p>'}</div>`;
@@ -148,12 +154,12 @@ function sample() {
 const chips = (field, opts) => `<div class="chips">${opts.map(([v, n]) => `<button data-set="${field}" data-v="${esc(v)}" data-k="${field}-${esc(v)}" aria-pressed="${String(draft[field]) === String(v)}">${n}</button>`).join('')}</div>`;
 function taskSheet() {
   const x = draft, fresh = !x.id, all = R.dailies(S).length, crowded = fresh && x.kind === 'daily' && all >= R.slots(S), t = fresh ? null : R.task(S, x.id), about = { bronze: 'A few minutes', silver: 'Some effort', gold: 'The one you avoid' };
-  if (fresh && ideas) return `<h2>Ideas</h2>${Ideas.tasks.map(([name, list], g) => `<h3>${name}</h3><div class="chips">${list.map((y, i) => `<button data-idea="${g}-${i}">${coin(y[2], y[1], true, 0, 'sm')}${esc(y[0])}</button>`).join('')}</div>`).join('')}<div class="acts"><button class="btn" data-ideas>Back</button></div>`;
+  if (fresh && ideas) return `<h2>Ideas</h2><p class="sub">A menu, not a to-do list. Pick one or two at a time.</p>${Ideas.tasks.map(([name, list], g) => { const left = list.map((y, i) => [y, i]).filter(([y]) => !S.tasks.some((k) => !k.gone && k.name === y[0])); return left.length ? `<details class="group" ${g ? '' : 'open'}><summary>${name}<span>${left.length}</span></summary><div class="chips">${left.map(([y, i]) => `<button data-idea="${g}-${i}">${coin(y[2], y[1], true, 0, 'sm')}<span>${esc(y[0])}<small>${{ daily: 'Every day', job: cap(rhythm(y[4].every || 7)), goal: y[4].week === 1 ? 'Once a week' : `${y[4].week} times a week`, once: 'Just once' }[y[3]]}</small></span></button>`).join('')}</div></details>` : ''; }).join('')}<div class="acts"><button class="btn" data-ideas>Back</button></div>`;
   return `<div class="head"><h2>${fresh ? 'New task' : 'Change task'}</h2>${fresh ? '<button class="btn" data-ideas data-k="ideas">Ideas</button>' : ''}</div>
   <h3><label for="f-name">What is it?</label></h3><input class="field" id="f-name" data-field="name" maxlength="40" value="${esc(x.name)}" placeholder="For example: make the bed" autocomplete="off">
   <h3>How often?</h3>${chips('kind', [['daily', 'Every day'], ['job', 'Home job'], ['goal', 'Times a week'], ['once', 'Just once']])}
   ${x.kind === 'daily' ? `<h3>When?</h3>${chips('part', [[0, 'Morning'], [1, 'Any time'], [2, 'Evening']])}<h3><label for="f-count">How many times a day?</label></h3><input class="field" id="f-count" data-field="count" type="number" inputmode="numeric" min="1" max="20" value="${esc(x.count || 1)}"><p class="sub">With more than one, hold the coin to fill it at once.</p><h3><label for="f-mini">Bad-day version</label></h3><input class="field" id="f-mini" data-field="mini" maxlength="30" value="${esc(x.mini || '')}" placeholder="Leave empty to skip it on bad days" autocomplete="off">` : ''}
-  ${x.kind === 'job' ? `<h3>Comes back</h3>${chips('every', [[7, 'Every week'], [14, 'Every 2 weeks'], [30, 'Every month'], [60, 'Every 2 months']])}<h3><label for="f-mins">Minutes it takes</label></h3><input class="field" id="f-mins" data-field="mins" type="number" inputmode="numeric" min="1" value="${esc(x.mins || '')}">${t && t.kind === 'job' ? `<h3><label for="f-last">Last done by someone else</label></h3><input class="field" id="f-last" data-field="last" type="date" max="${today}" value="${esc(x.last || '')}"><p class="sub">${R.lastDone(S, t) ? `The app counts from ${shortDay(R.lastDone(S, t))}.` : 'Not done yet.'}</p>${R.ok(S, t.id, today) ? '' : '<div class="chips" style="margin-top:10px"><button data-did>I did it today</button></div>'}` : ''}` : ''}
+  ${x.kind === 'job' ? `<h3>Comes back</h3>${chips('every', [[7, 'Every week'], [14, 'Every 2 weeks'], [30, 'Every month'], [60, 'Every 2 months'], [90, 'Every 3 months'], [180, 'Twice a year'], [365, 'Once a year'], ...([7, 14, 30, 60, 90, 180, 365].includes(+x.every) ? [] : [[x.every, cap(rhythm(+x.every))]])])}<h3><label for="f-mins">Minutes it takes</label></h3><input class="field" id="f-mins" data-field="mins" type="number" inputmode="numeric" min="1" value="${esc(x.mins || '')}">${!t || t.kind !== 'job' || !R.lastDone(S, t) ? `<h3><label for="f-first">First time on</label></h3><input class="field" id="f-first" data-field="first" type="date" min="${today}" value="${esc(x.first || today)}">` : ''}${t && t.kind === 'job' ? `<h3><label for="f-last">Last done by someone else</label></h3><input class="field" id="f-last" data-field="last" type="date" max="${today}" value="${esc(x.last || '')}"><p class="sub">${R.lastDone(S, t) ? `The app counts from ${shortDay(R.lastDone(S, t))}.` : 'Not done yet.'}</p>${R.ok(S, t.id, today) ? '' : '<div class="chips" style="margin-top:10px"><button data-did>I did it today</button></div>'}` : ''}` : ''}
   ${x.kind === 'goal' ? `<h3>Times a week</h3>${chips('week', [1, 2, 3, 4, 5, 6].map((n) => [n, n]))}<p class="sub">Points stop at this number, so rest days stay rest days.</p>` : ''}
   <h3>What is it worth?</h3><div class="grades">${['bronze', 'silver', 'gold'].map((g) => `<button data-set="grade" data-v="${g}" data-k="grade-${g}" aria-pressed="${x.grade === g}">${coin(g, x.icon, true)}<b>${cap(g)}, ${R.POINTS[g]}</b>${about[g]}</button>`).join('')}</div>
   <h3>Picture</h3><div class="icons">${PICK.map((n) => `<button data-set="icon" data-v="${n}" data-k="icon-${n}" aria-label="${n}" aria-pressed="${x.icon === n}">${svg(n)}</button>`).join('')}</div>
@@ -252,7 +258,7 @@ function saveSheet() {
     save(); return close();
   }
   const t = { ...x, part: +x.part, every: +x.every, week: +x.week, count: Math.min(20, Math.max(1, Math.round(+x.count) || 1)), mini: (x.mini || '').trim() };
-  if (t.kind !== 'job') { delete t.every; delete t.mins; delete t.last; } else { t.mins = Math.max(0, Math.round(+x.mins) || 0); if (!t.last || t.last > today) delete t.last; }
+  if (t.kind !== 'job') { delete t.every; delete t.mins; delete t.last; if (!x.id) delete t.first; } else { t.mins = Math.max(0, Math.round(+x.mins) || 0); if (!t.last || t.last > today) delete t.last; }
   if (t.kind !== 'goal') delete t.week;
   const old = x.id && R.task(S, x.id); if (old && old.kind === 'job' && !t.last) delete old.last;
   R.saveTask(S, t, today, id('n')); editing = false; sheet = draft = null; changed(today);
@@ -283,10 +289,13 @@ document.addEventListener('click', (e) => {
   if (held) { held = false; return; }
   if (e.target.hasAttribute && e.target.hasAttribute('data-veil')) return close();
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tab) { if (tab !== D.tab) spin = 0; tab = D.tab; editing = false; draw(true); }
+  if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; } tab = D.tab; editing = false; draw(true); }
   else if (D.back) { back = +D.back; editing = false; draw(true); }
   else if (D.tick) tick(D.tick, viewDay());
   else if (D.less) tick(D.less, viewDay(), { less: true });
+  else if (D.few) { few = { mins: +D.few, skip: [] }; draw(); }
+  else if (D.another) { few.skip.push(D.another); draw(); }
+  else if (D.now) { few = null; tick(D.now, today); }
   else if (D.night) tick(D.night, R.add(today, -1), { fill: true });
   else if ('nightoff' in D) { S.nightOff = today; save(); draw(); }
   else if ('min' in D) { const d = viewDay(); R.setMin(S, d, !(S.days[d] && S.days[d].min)); changed(d, { untick: true }); }
@@ -297,7 +306,7 @@ document.addEventListener('click', (e) => {
   else if (D.edit) { const t = copy(R.task(S, D.edit)); delete t.other; open('task', { count: 1, part: 1, every: 7, week: 3, mini: '', ...t }); }
   else if (D.new) open('task', { name: '', icon: { job: 'broom', goal: 'star' }[D.new] || 'sun', grade: D.new === 'daily' ? 'bronze' : 'silver', kind: D.new, part: 1, count: 1, every: 7, week: 3, mini: '' });
   else if ('ideas' in D) { ideas = !ideas; draw(); $('.sheet').scrollTop = 0; }
-  else if (D.idea) { const [g, i] = D.idea.split('-'), [name, icon, grade, kind, more] = Ideas.tasks[g][1][i]; draft = { ...draft, name, icon, grade, kind, count: 1, mini: '', ...more }; ideas = false; draw(); $('.sheet').scrollTop = 0; }
+  else if (D.idea) { const [g, i] = D.idea.split('-'), [name, icon, grade, kind, more] = Ideas.tasks[g][1][i]; draft = { ...draft, name, icon, grade, kind, count: 1, mini: '', first: more.month ? R.nextFirst(today, more.month) : '', ...more }; delete draft.month; ideas = false; draw(); $('.sheet').scrollTop = 0; }
   else if (D.gift) { const [name, e2, pts] = Ideas.rewards[D.gift]; draft = { name, eur: e2, pts }; ideas = false; draw(); }
   else if ('did' in D) { const id = draft.id; sheet = draft = null; tick(id, today); }
   else if (D.reward) open('reward', D.reward === 'new' ? { name: '', eur: 10, pts: 1000 } : copy(S.rewards.find((r) => r.id === D.reward)));
