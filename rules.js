@@ -55,8 +55,10 @@
     { id: 'r6', name: 'A new full-price game', eur: 80, pts: 8000 },
   ];
   /** A month with fewer than ten days left is a warm-up: no trophy list and no money limit yet. */
+  /** Trophies and money start this month, or next month when hardly any of it is left. */
+  const firstFor = (d) => (daysIn(monthOf(d)) - +d.slice(8) + 1 < 10 ? nextMonth(monthOf(d)) : monthOf(d));
   function create(today, { pet = 'Pip', limit = 40, tasks = firstTasks(), rewards = firstRewards() } = {}) {
-    const m = monthOf(today), left = daysIn(m) - +today.slice(8) + 1, firstMonth = left < 10 ? nextMonth(m) : m;
+    const firstMonth = firstFor(today);
     // Spread the first round of home jobs over the first weeks instead of putting all of them on day 1.
     tasks.filter((t) => t.kind === 'job').forEach((t, i) => { t.first = add(today, i); });
     return { v: 1, start: today, firstMonth, pet, look: 'felt', limits: { [firstMonth]: limit }, tasks, rewards, days: {}, won: {}, lists: {}, hand: {}, bought: [], later: {}, backs: [], seen: {}, nightOff: '', backed: '' };
@@ -252,6 +254,24 @@
   const stage = (n) => STEPS.filter((x) => n >= x).length;
   const levelOf = (n) => LEVELS.filter((x) => n >= x).length;
 
+  // ---------- The start date ----------
+  /** Makes `date` the first day. Tasks, rewards, name and colours stay; ticks, points, trophies and purchases from before it go. */
+  function restart(S, date) {
+    // Home jobs and one-time goals that were really done stay done, so they do not all come back on the first day.
+    for (const t of S.tasks) if (t.kind === 'job' || t.kind === 'once') { const l = lastDone(S, t, date); if (l) t.last = l; }
+    S.tasks.filter((t) => t.kind === 'job' && !t.gone && !t.last).sort((a, b) => (a.first || '').localeCompare(b.first || '')).forEach((t, i) => { const d = add(date, i); if (!(t.first > d)) t.first = d; });
+    const from = (o, day = (k) => k) => Object.fromEntries(Object.entries(o).filter(([k]) => day(k) >= date)), limit = limitAt(S, S.firstMonth > monthOf(date) ? S.firstMonth : monthOf(date));
+    Object.assign(S, { start: date, firstMonth: firstFor(date), days: from(S.days), later: from(S.later), seen: from(S.seen, (k) => k.split(':').pop()), won: {}, lists: {}, hand: {}, bought: [], backs: [], nightOff: '' });
+    S.limits = { [S.firstMonth]: limit }; delete S.plan;
+  }
+  /** What a chosen start date does: later (the clean start waits for that day), back (only opens earlier days), clean (starts over now), or same. */
+  const startKind = (S, date, today) => (date > today ? 'later' : date === S.start ? 'same' : date < S.start ? 'back' : 'clean');
+  function setStart(S, date, today) {
+    const kind = startKind(S, date, today); delete S.plan;
+    if (kind === 'later') S.plan = date; else if (kind === 'back') S.start = date; else if (kind === 'clean') restart(S, date);
+    return kind;
+  }
+
   // ---------- Things that tick themselves ----------
   /** `finds` is what the other apps say: [{ auto: 'gym', date }]. Each find counts once, so a tick taken back stays back. */
   function applyFinds(S, finds, today) {
@@ -297,9 +317,9 @@
     for (const [k, n] of Object.entries(obj(o.seen))) if (n) S.seen[k] = 1;
     for (const [m, l] of Object.entries(obj(o.lists))) if (isMonth(m)) S.lists[m] = arr(l).filter((t) => t && /^[\w-]+$/.test(t.id)).map((t) => ({ id: t.id, title: text(t.title, 80), text: text(t.text, 80), grade: grade(t.grade), icon: word(t.icon, 'star'), goal: Math.max(1, numb(t.goal, 1)), type: word(t.type, 'day'), ...(word(t.task) ? { task: t.task } : {}) }));
     for (const [d, l] of Object.entries(obj(o.later))) if (isDay(d)) S.later[d] = arr(l).map(String);
-    S.backs = arr(o.backs).filter(isDay); if (S.rewards.some((r) => r.id === o.pin)) S.pin = o.pin;
+    if (isDay(o.plan)) S.plan = o.plan; S.backs = arr(o.backs).filter(isDay); if (S.rewards.some((r) => r.id === o.pin)) S.pin = o.pin;
     return S;
   }
 
-  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, removed, bringBack, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
+  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, restart, startKind, setStart, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, removed, bringBack, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
 })(globalThis);

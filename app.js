@@ -38,6 +38,7 @@ function keepCopy() { if (S && raw && get(`${KEY}-copied`) !== today && put(`${K
 let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, seen = '', where = '', zoom = '', peek = 0, apps = {}, start = null, held = false, holdTimer;
 const viewDay = () => R.add(today, -back);
 const shortDay = (d) => `${+d.slice(8)} ${R.monthName(d).slice(0, 3)}`;
+const longDay = (d) => `${+d.slice(8)} ${R.monthName(d)}${d.slice(0, 4) === today.slice(0, 4) || R.gap(today, d) < 60 && d > today ? '' : ` ${d.slice(0, 4)}`}`;
 const soon = (d) => { const n = R.gap(today, d); return n < -6 ? `ready since ${shortDay(d)}` : n < 0 ? `ready since ${R.DAYS[R.wd(d)]}` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? R.DAYS[R.wd(d)] : shortDay(d); };
 const rhythm = (n) => ({ 1: 'every day', 7: 'every week', 14: 'every 2 weeks', 30: 'every month', 45: 'every 6 weeks', 60: 'every 2 months', 90: 'every 3 months', 180: 'twice a year', 365: 'once a year' }[n] || `every ${n} days`);
 const LOOKS = [['felt', 'Green felt'], ['velvet', 'Velvet'], ['sea', 'Deep sea'], ['coffee', 'Coffee'], ['night', 'Night'], ['day', 'Daylight'], ['blossom', 'Blossom']];
@@ -75,13 +76,14 @@ function todayView() {
   const jobs = R.live(S, 'job').filter((t) => R.ok(S, t.id, d)), next = R.pick(S, d), others = R.live(S, 'job').filter((t) => t.other && t.other.on === d), up = Object.entries(R.schedule(S, today, 40)).find(([y]) => y > today);
   const goals = [...R.live(S, 'goal'), ...R.live(S, 'once').filter((t) => { const l = R.lastDone(S, t); return !l || l === d; })], cols = shown.length + (editing ? 1 : 0) > 6 ? 4 : 3;
   return `<div class="head"><h1>${R.DAYS[R.wd(d)]} ${shortDay(d)}</h1><button class="purse" data-tab="shop" data-k="purse" aria-label="${num(R.purse(S))} points, open the shop">${coin('gold', 'star', true, 0, 'sm')}${num(R.purse(S))}</button></div>
-  <div class="head"><div class="${today > S.start ? 'seg' : 'one'}" style="flex:1">${today > S.start ? `<button data-back="1" data-k="back-1" aria-pressed="${back === 1}">Yesterday</button><button data-back="0" data-k="back-0" aria-pressed="${back === 0}">Today</button>` : `Your first day`}</div><button class="icon" style="margin-top:14px" data-open="settings" data-k="gear" aria-label="Settings">${svg('gear')}</button></div>
+  <div class="head"><div class="${today > S.start ? 'seg' : 'one'}" style="flex:1">${today > S.start ? `<button data-back="1" data-k="back-1" aria-pressed="${back === 1}">Yesterday</button><button data-back="0" data-k="back-0" aria-pressed="${back === 0}">Today</button>` : `Your first day`}</div><button class="icon" style="margin-top:14px" data-open="settings" data-k="gear" aria-label="Settings">${svg('gear')}</button></div>${S.plan && !back ? `<p class="center"><button class="link" data-open="begin" data-k="begin">Practice until ${longDay(S.plan)}</button></p>` : ''}
   <section class="tray with" aria-label="Daily tasks"><button class="scene" data-tab="planet" data-k="scene" aria-label="${esc(S.pet)} ${G.SAYS[m]} Open the planet">${G.globe(S, d, { near: true, jump: !!popped })}<span class="says"><b>${esc(S.pet)}</b> ${G.SAYS[m]}</span></button>${lastNight()}
   <div class="state"><span>${editing ? 'Tap a task to change it.' : word}</span>${back ? '' : `<button class="link" style="margin:-8px 0" data-editing data-k="editing">${editing ? 'Done' : 'Edit'}</button>`}</div>
   <div class="slots c${cols}">${shown.map((y) => slot(y, d)).join('')}${editing || !all.length ? `<div class="slot"><button class="hit" data-new="daily" data-k="new">${coin('gold', 'plus', false)}<b>Add a task</b></button></div>` : ''}</div>
   ${editing || (x && x.full) || !minis(d).length ? '' : `<div class="foot"><button class="link" data-min data-k="min">${low ? 'Back to the full day' : 'Bad day? Do the minimum'}</button></div>`}</section>
   ${back ? '' : pinned()}${!back && R.gap(S.start, today) < 3 && all.some((y) => y.c > 1) ? '<p class="note">Tap water once for each glass, or hold it to fill it at once.</p>' : ''}
   ${!back && S.backs.includes(today) ? `<p class="note"><b>Welcome back.</b> ${esc(S.pet)} slept well, and mushrooms grew on your planet while you were away. Nothing was lost. The shortest home job comes first today.</p>` : ''}
+  ${!back && today === S.start && get(PAST) ? '<p class="note"><b>This is the real start.</b> The practice days are put aside. You can find them in Settings, under Start date.</p>' : ''}
   ${low ? '<p class="note">Home jobs and goals can wait. Nothing you have is lost, and tomorrow is a normal day again.</p>' : ''}
   ${low && !jobs.length ? '' : `<h2>Home job ${back ? 'of the day' : 'for today'}</h2>${jobs.map((t) => jobCard(t, d)).join('')}${others.map((t) => `<div class="card"><span class="grow"><b>${esc(t.name)}</b><small>Someone else did it. Back ${soon(R.dueOn(S, t))}.</small></span><button class="link" data-mine="${t.id}" data-k="mine">Take back</button></div>`).join('')}${!jobs.length && next && !low ? jobCard(next, d) : ''}${!jobs.length && !next && !others.length ? `<p class="note">Nothing at home needs doing${back ? '' : ' today'}.${up && !back ? ` Next is: ${esc(up[1].name)}, ${soon(up[0])}.` : ''}</p>` : ''}`}
   ${low ? '' : `<div class="h2row"><h2>Goals</h2><button class="link" data-new="goal" data-k="newgoal">Add</button></div>${goals.map((t) => { const on = R.ok(S, t.id, d), w = t.kind === 'goal' ? R.weekCount(S, t.id, d) : 0; return `<div class="card ${pop(t.id) ? 'drop' : ''}"><button class="hitcoin" data-tick="${t.id}" data-k="t-${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}">${plus(t.id)}<span style="--s:58px;display:block">${coin(t.grade, t.icon, on)}</span></button><button class="grow" style="text-align:left" data-edit="${t.id}" data-k="e-${t.id}"><b>${esc(t.name)}</b><small>${t.kind === 'goal' ? `${w} of ${t.week} this week${t.auto && apps[t.auto] === 'found' ? `, from ${APP[t.auto]}` : ''}` : 'Once'}</small>${t.kind === 'goal' ? `<span class="pips">${Array.from({ length: t.week }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button></div>`; }).join('') || '<p class="note">No goals yet.</p>'}`}`;
@@ -162,13 +164,14 @@ function shopView() {
 
 // ---------- First start ----------
 function startView() {
-  start ??= { pet: 'Pip', limit: '40', off: {} };
+  start ??= { pet: 'Pip', limit: '40', off: {}, date: today };
   const list = (kind) => R.firstTasks().filter((t) => t.kind === kind).map((t) => `<label class="row"><span style="--s:40px">${coin(t.grade, t.icon, !start.off[t.id])}</span><span class="grow"><b>${esc(t.name)}</b><small>${kind === 'job' ? cap(rhythm(t.every)) : kind === 'goal' ? `${t.week} times a week` : t.count ? `${t.count} ${t.unit}` : t.hint || cap(t.grade)}</small></span><input type="checkbox" data-pick="${t.id}" ${start.off[t.id] ? '' : 'checked'}></label>`).join('');
   const broken = get(`${KEY}-unreadable`) ? `<p class="note"><b>What was saved here could not be read.</b> Nothing was thrown away.${older ? ` There is a copy with ${many(Object.keys(older.days).length, 'day', 'days')} in it.` : ' If you have a backup, import it below.'}</p><div class="acts">${older ? '<button class="btn main" data-older>Use the copy</button>' : ''}<button class="btn" data-rescue>Save the unreadable file</button></div>` : '';
   return `${broken}<div class="globe" style="aspect-ratio:1.3;margin-top:0">${G.globe(R.create(today), today, { near: true })}</div>
   <h1 style="margin-top:18px">A small planet, and it is yours</h1><p class="sub">Tick off everyday things and it grows. Missing a day never costs you anything.</p>
   <h3><label for="s-pet">Name of the creature</label></h3><input class="field" id="s-pet" data-start="pet" maxlength="14" value="${esc(start.pet)}" autocomplete="off">
   <h3><label for="s-limit">Money for rewards, euros a month</label></h3><input class="field" id="s-limit" data-start="limit" type="number" inputmode="numeric" min="0" value="${esc(start.limit)}">
+  <h3><label for="s-date">Start date</label></h3><input class="field" id="s-date" data-start="date" type="date" min="${today}" max="${R.add(today, 366)}" value="${esc(start.date)}"><p class="sub">Pick a later day to practise until then and start clean on that day.</p>
   <h2>Every day</h2><div class="rows">${list('daily')}</div><h2>Home jobs, one a day at most</h2><div class="rows">${list('job')}</div><h2>Goals for the week</h2><div class="rows">${list('goal')}</div>
   <p class="sub">You can change, add and remove everything later.</p><p class="sub" id="err" role="alert"></p>
   <button class="btn main wide" style="margin-top:14px" data-begin>Start</button><div class="foot"><button class="link" data-import>I have a backup</button>${TRY ? '<button class="link" data-sample style="margin-left:18px">Look around with sample data</button>' : ''}</div>`;
@@ -214,6 +217,7 @@ function rewardSheet() {
 function settingsSheet() {
   const what = { gym: 'A finished workout or run.', cook: 'A meal you marked as cooked. It counts for the day it was planned.', italian: 'A finished lesson, and the latest day you did reviews. Exercises are not seen yet.' }, word = { found: 'Connected', none: 'Not found', error: 'Could not be read' };
   return `<h2>Settings</h2><h3>Things that tick themselves</h3><div class="rows">${Object.keys(what).map((k) => `<div class="row"><span class="grow"><b>${APP[k]}</b><small>${what[k]}</small></span><span class="when">${word[apps[k]] || 'Looking'}</span></div>`).join('')}</div><p class="sub">The apps are only found when this one is opened from the Week icon. You can always tick by hand.</p>
+  <h3>Start date</h3><div class="rows"><button class="row" data-open="begin" data-k="begin"><span class="grow"><b>${longDay(S.plan || S.start)}</b><small>${S.plan ? `In ${many(R.gap(today, S.plan), 'day', 'days')}. Until then it is practice.` : 'Your first day'}</small></span><span class="when">Change</span></button></div>
   <h3>Colours</h3><div class="looks">${LOOKS.map(([k, n]) => `<button class="swatch" data-look="${k}" data-setlook="${k}" data-k="look-${k}" aria-pressed="${S.look === k}">${n}</button>`).join('')}</div>
   <h3>Backup</h3><p class="sub">Everything is saved only on this phone. ${S.backed ? `Last backup: ${shortDay(S.backed)}.` : 'No backup yet.'}</p><div class="acts" style="margin-top:8px"><button class="btn" data-export data-k="export">Export backup</button><button class="btn" data-import data-k="import">Import backup</button></div><p class="sub" id="err" role="alert"></p>
   <h3>Good to know</h3><p class="sub">The day ends at 4:00 at night. A good day is ${R.need(R.dailies(S).length)} of your ${R.dailies(S).length} daily tasks. For a reminder, set a repeating alarm on the iPhone: this app cannot send any.</p>
@@ -224,8 +228,18 @@ const limitSheet = () => `<h2>Money limit</h2><h3><label for="f-limit">Euros a m
 const buySheet = () => { const r = S.rewards.find((x) => x.id === draft.id); return `<h2>Get this?</h2><p style="margin-top:10px">${esc(r.name)} takes ${num(r.pts)} points${r.eur ? ` and ${eur(r.eur)} of your limit` : ''}. You keep ${num(R.purse(S) - r.pts)} points.</p>${r.eur ? '<p class="sub">You buy it yourself. The app does not pay.</p>' : ''}<div class="acts"><button class="btn" data-close>Not now</button><button class="btn main" data-save>Get it</button></div>`; };
 const backSheet = () => { const b = S.bought.find((x) => x.id === draft.id); return b ? `<h2>Give this back?</h2><p style="margin-top:10px">${esc(b.name)} leaves your list${b.decor ? ' and your planet' : ''}, and you get ${num(b.pts)} points back${b.eur ? `, with ${eur(b.eur)} of your limit` : ''}.</p><div class="acts"><button class="btn" data-close>Keep it</button><button class="btn main" data-save>Give back</button></div>` : '<div class="acts"><button class="btn" data-close>Close</button></div>'; };
 const petSheet = () => `<h2>Name your creature</h2><h3><label for="f-pet">Name</label></h3><input class="field" id="f-pet" data-field="pet" maxlength="14" value="${esc(draft.pet)}" autocomplete="off"><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
+/** What the chosen date will do, in plain words. */
+function beginSays(d) {
+  if (!d) return 'Pick a day.';
+  const stays = 'Your tasks, rewards, name and colours stay.', kind = R.startKind(S, d, today);
+  return kind === 'later' ? `Until ${longDay(d)} everything you do is practice. On that day the points, trophies and places start again from zero. ${stays}`
+    : kind === 'same' ? (S.plan ? `No clean start. Everything since ${longDay(S.start)} counts.` : 'This is your first day now.')
+    : kind === 'back' ? `Everything you have stays.${R.gap(d, today) ? ' You can fill in yesterday on the Today screen.' : ''}`
+    : `The app starts again now. Points, trophies and purchases go back to zero, and only ticks from ${longDay(d)} on count. ${stays}`;
+}
+const beginSheet = () => { const old = past(); return `<h2>Start date</h2><h3><label for="f-date">Your first real day</label></h3><input class="field" id="f-date" data-field="date" type="date" min="${R.add(today, -30)}" max="${R.add(today, 366)}" value="${esc(draft.date)}"><p class="sub" id="says" role="status">${beginSays(draft.date)}</p><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>${old ? `<h3>Put aside</h3><p class="sub">${many(Object.keys(old.days).length, 'day', 'days')} from before the last clean start, with ${num(R.purse(old))} points. Swapping puts aside what is in the app now, so you can always swap again.</p><div class="acts"><button class="btn" data-swap>Swap them</button></div>` : ''}`; };
 const importSheet = () => `<h2>Use this backup?</h2><p style="margin-top:10px">It has ${many(Object.keys(draft.data.days).length, 'day', 'days')}, level ${R.levelOf(R.goodDays(draft.data))} and ${num(R.purse(draft.data))} points.${S ? ' It replaces everything that is in the app now.' : ''}</p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Use it</button></div>`;
-const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Name'], restore: [importSheet, 'Backup'] };
+const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Name'], begin: [beginSheet, 'Start date'], restore: [importSheet, 'Backup'] };
 
 // ---------- Drawing ----------
 const TABS = [['today', 'Today', 'tray'], ['planet', 'Planet', 'globe'], ['home', 'Home jobs', 'home'], ['trophies', 'Trophies', 'cup'], ['shop', 'Shop', 'gift']];
@@ -269,12 +283,16 @@ function tick(id, d, opts) {
   popped = r.finished ? { id, p: r.p } : null;
   changed(d, { untick: !r.up, was });
 }
+/** Everything from before a clean start is kept on the phone, so it can come back. */
+const PAST = `${KEY}-practice`, setAside = () => put(PAST, JSON.stringify(S));
+function past() { try { return R.clean(JSON.parse(get(PAST))); } catch { return null; } }
 /** Runs on opening, on coming back to the app, and once a minute. */
 function newDay() {
-  const d = R.dayAt(now()), moved = d !== today; today = d;
+  const d = R.dayAt(now()); let moved = d !== today; today = d;
   if (moved) { back = 0; editing = false; }
   if (!S) return moved;
-  keepCopy(); R.ensureMonth(S, today); const home = R.comeBack(S, today);
+  keepCopy(); if (S.plan && S.plan <= today && setAside()) { R.restart(S, S.plan); where = ''; moved = true; }
+  R.ensureMonth(S, today); const home = R.comeBack(S, today);
   if (moved || home) save();
   return moved || home;
 }
@@ -289,10 +307,17 @@ async function look() {
 const fail = (text, field) => { $('#err').textContent = text; const f = field && $(`[data-field=${field}],[data-start=${field}]`); if (f) f.focus(); };
 function saveSheet() {
   const x = draft, id = (p) => p + Date.now().toString(36);
-  if (sheet === 'restore') { if (S) put(`${KEY}-before`, JSON.stringify(S)); S = x.data; sheet = draft = null; tab = 'today'; newDay(); save(); draw(true); return void look(); }
+  if (sheet === 'restore') { if (S) put(`${KEY}-before`, JSON.stringify(S)); S = x.data; if (S.plan && S.plan <= today) delete S.plan; sheet = draft = null; tab = 'today'; newDay(); save(); draw(true); return void look(); }
   if (sheet === 'buy') { const r = S.rewards.find((k) => k.id === x.id); if (R.canGet(S, r, today)) S.bought.push({ id: id('b'), name: r.name, eur: r.eur, pts: r.pts, date: today }); save(); return close(); }
   if (sheet === 'giveback') { S.bought = S.bought.filter((b) => b.id !== x.id); save(); return close(); }
   if (sheet === 'limit') { const n = Number(x.limit); if (x.limit === '' || !(n >= 0)) return fail('Write a number, 0 or more.', 'limit'); R.setLimit(S, n, today); save(); return close(); }
+  if (sheet === 'begin') {
+    const d = x.date; if (!d || d < R.add(today, -30) || d > R.add(today, 366)) return fail('Pick a day from the last 30 days, or up to a year from now.', 'date');
+    if (R.startKind(S, d, today) === 'clean' && !setAside()) return fail('The phone could not put your days aside, so nothing was changed.');
+    const kind = R.setStart(S, d, today); R.ensureMonth(S, today); if (S.lists[R.monthOf(today)]) R.award(S, R.monthOf(today)); save();
+    if (kind === 'clean') { where = ''; peek = 0; tab = 'today'; back = 0; sheet = draft = null; draw(true); } else close();
+    return void look();
+  }
   if (sheet === 'pet') { const n = x.pet.trim(); if (!n) return fail('Write a name first.', 'pet'); S.pet = n; save(); return close(); }
   x.name = x.name.trim(); if (!x.name) return fail('Give it a name first.', 'name');
   if (sheet === 'reward') {
@@ -323,9 +348,10 @@ $('#file').addEventListener('change', async (e) => {
   open('restore', { data });
 });
 function begin() {
-  const pet = start.pet.trim(), limit = Number(start.limit);
+  const pet = start.pet.trim(), limit = Number(start.limit), day = start.date;
   if (!pet) return fail('Give the creature a name.', 'pet'); if (start.limit === '' || !(limit >= 0)) return fail('Write the money as a number, 0 or more.', 'limit');
-  S = R.create(today, { pet, limit, tasks: R.firstTasks().filter((t) => !start.off[t.id]) }); start = null; R.ensureMonth(S, today); tab = 'today'; save(); draw(true); look();
+  if (!day || day < today || day > R.add(today, 366)) return fail('Pick today as the start date, or a day up to a year from now.', 'date');
+  S = R.create(today, { pet, limit, tasks: R.firstTasks().filter((t) => !start.off[t.id]) }); if (day > today) S.plan = day; start = null; R.ensureMonth(S, today); tab = 'today'; save(); draw(true); look();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 function turn(to, smooth) { spin = to; const g = $('#globe .spin'); if (g) { g.style.transition = smooth ? 'transform .8s cubic-bezier(.3,.7,.3,1)' : 'none'; g.style.transform = `rotate(${spin}deg)`; } }
@@ -367,7 +393,8 @@ document.addEventListener('click', (e) => {
   else if (D.where) { const at = (x) => W.PLACES.findIndex((p) => p.id === x), old = where || W.newest(R.tally(peek ? sample(peek) : S).good); zoom = at(D.where) > at(old) ? 'out' : at(D.where) < at(old) ? 'in' : ''; where = D.where; spin = 0; draw(); }
   else if (D.hop) { $('#screen').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); const its = [...document.querySelectorAll(`.picture .it[data-k="${D.hop}"]`)]; its.filter((g) => !g.classList.contains('fade') && !its.some((o) => o !== g && o.contains(g))).forEach((g) => { g.classList.remove('hop'); g.getBoundingClientRect(); g.classList.add('hop'); }); }
   else if (TRY && D.peek) { peek = +D.peek; where = ''; zoom = 'out'; draw(); }
-  else if (D.open) open(D.open, { limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet });
+  else if ('swap' in D) { const old = past(); if (old && setAside()) { S = old; delete S.plan; where = ''; tab = 'today'; back = 0; sheet = draft = null; newDay(); save(); draw(true); look(); } }
+  else if (D.open) open(D.open, { date: S.plan || S.start, limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet });
   else if (D.setlook) { S.look = D.setlook; save(); draw(); }
   else if (D.set) { draft[D.set] = D.v; draw(); }
   else if ('save' in D) saveSheet();
@@ -380,13 +407,14 @@ document.addEventListener('click', (e) => {
   else if ('rescue' in D) download(get(`${KEY}-unreadable`), 'pianetino-unreadable.json');
   else if (TRY && 'sample' in D) { S = sample(); save(); draw(true); }
   else if (TRY && 'tomorrow' in D) { shift++; put(`${KEY}-shift`, String(shift)); sheet = draft = null; tab = 'today'; newDay(); draw(true); }
-  else if (TRY && 'reset' in D) { S = raw = null; shift = 0; try { localStorage.removeItem(KEY); localStorage.removeItem(`${KEY}-shift`); } catch { /* Nothing saved. */ } sheet = draft = null; tab = 'today'; newDay(); draw(true); }
+  else if (TRY && 'reset' in D) { S = raw = null; shift = 0; try { localStorage.removeItem(KEY); localStorage.removeItem(`${KEY}-shift`); localStorage.removeItem(PAST); } catch { /* Nothing saved. */ } sheet = draft = null; tab = 'today'; newDay(); draw(true); }
 });
 document.addEventListener('input', (e) => {
   const D = e.target.dataset, v = e.target.value;
   if (D.pick) { if (e.target.checked) delete start.off[D.pick]; else start.off[D.pick] = 1; e.target.closest('label').querySelector('.coin').classList.toggle('on', e.target.checked); return; }
   if (D.start) { start[D.start] = v; return; }
   if (!D.field || !draft) return; draft[D.field] = v;
+  if (sheet === 'begin') $('#says').textContent = beginSays(v);
   if (sheet === 'reward' && D.field === 'pts') draft.own = true;
   if (sheet === 'reward' && D.field === 'eur' && Number(v) > 0 && !draft.own) { draft.pts = Math.round(Number(v) * 100); $('#f-pts').value = draft.pts; }
 });

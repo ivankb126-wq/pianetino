@@ -192,3 +192,23 @@ test('cents add up, a missing task does no harm, a removed one comes back', () =
   R.tick(S, 'am', '2027-01-04'); const raw = JSON.parse(JSON.stringify(S)); raw.days['2027-01-04'].tray.push({ id: 'ghost', c: 1, mini: '' }); assert.ok(!R.clean(raw).days['2027-01-04'].tray.some((t) => t.id === 'ghost'));
   R.removeTask(S, 'read', '2027-01-05'); assert.equal(R.removed(S)[0].id, 'read'); R.bringBack(S, 'read', '2027-01-05'); assert.equal(R.removed(S).length, 0); assert.equal(R.task(S, 'read').feed, 'tree');
 });
+
+test('a later start date: practice first, then a clean start that keeps the tasks', () => {
+  const S = make('2026-12-26'); assert.equal(R.setStart(S, '2027-01-01', '2026-12-26'), 'later'); assert.equal(S.plan, '2027-01-01');
+  assert.equal(R.clean(JSON.parse(JSON.stringify(S))).plan, '2027-01-01', 'survives saving');
+  for (let i = 0; i < 6; i++) day(S, R.add('2026-12-26', i));
+  const job = R.live(S, 'job')[0]; fill(S, job.id, '2026-12-29'); S.bought.push({ id: 'b1', name: 'x', eur: 5, pts: 10, date: '2026-12-29' }); R.task(S, 'read').name = 'My name';
+  R.restart(S, S.plan); assert.ok(!('plan' in S)); assert.equal(S.start, '2027-01-01'); assert.equal(S.firstMonth, '2027-01');
+  assert.deepEqual([R.earned(S), R.purse(S), R.goodDays(S), S.bought.length, Object.keys(S.won).length], [0, 0, 0, 0, 0]);
+  assert.equal(R.task(S, 'read').name, 'My name'); assert.equal(R.lastDone(S, R.task(S, job.id)), '2026-12-29', 'a job that was done stays done');
+  assert.equal(R.money(S, '2027-01-01'), 40); assert.ok(R.ensureMonth(S, '2027-01-01').length); assert.equal(R.tick(S, 'am', '2026-12-31'), null);
+  const first = R.live(S, 'job').filter((t) => !t.last).map((t) => t.first); assert.ok(first.filter((d) => d === '2027-01-01').length === 1, 'jobs do not all come on the first day'); assert.ok(first.every((d) => d >= '2027-01-01'));
+  day(S, '2027-01-01'); assert.equal(R.goodDays(S), 1);
+});
+
+test('start date today, earlier, or the same', () => {
+  const S = make('2027-01-05'); day(S, '2027-01-05'); day(S, '2027-01-06'); const pts = R.earned(S);
+  assert.equal(R.setStart(S, '2027-01-04', '2027-01-06'), 'back'); assert.equal(R.earned(S), pts); assert.ok(R.tick(S, 'am', '2027-01-04'));
+  assert.equal(R.setStart(S, '2027-01-06', '2027-01-06'), 'clean'); assert.equal(R.goodDays(S), 1, 'today is kept'); assert.deepEqual(Object.keys(S.days), ['2027-01-06']);
+  R.setStart(S, '2027-02-01', '2027-01-06'); assert.equal(R.setStart(S, '2027-01-06', '2027-01-06'), 'same'); assert.ok(!S.plan); assert.equal(R.goodDays(S), 1);
+});

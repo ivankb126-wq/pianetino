@@ -207,3 +207,7 @@ button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touc
 .blink{animation:blink 6s linear infinite;transform-box:fill-box;transform-origin:50% 50%}@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
 .it.hop{transform-box:fill-box;transform-origin:50% 100%;animation:hop .8s ease-out .25s 2}@keyframes hop{0%,100%{transform:none}30%{transform:scale(1.16,1.22)}55%{transform:scale(.97,.94)}75%{transform:scale(1.05)}}
 @media (prefers-reduced-motion:reduce){.out>svg,.in>svg{animation:none}}
+
+/* iPhone draws date fields its own way unless told not to */
+input[type=date].field{-webkit-appearance:none;appearance:none;min-width:0;display:block}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
