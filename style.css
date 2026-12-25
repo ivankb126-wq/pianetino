@@ -172,3 +172,4 @@ button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touc
 .drift{animation:drift 26s ease-in-out infinite alternate}@keyframes drift{from{transform:translateX(-9px)}to{transform:translateX(9px)}}
 .fall{animation:fall 12s linear infinite}@keyframes fall{to{transform:translate(14px,390px)}}
 .shoot{animation:shoot 9s linear infinite}@keyframes shoot{0%,88%{transform:translate(0,0);opacity:0}90%{opacity:1}97%,100%{transform:translate(-60px,24px);opacity:0}}
+@media (max-width:345px){.slots.c4{grid-template-columns:repeat(3,minmax(0,1fr))}}
