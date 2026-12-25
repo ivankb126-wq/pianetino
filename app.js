@@ -14,13 +14,15 @@ const PICK = ['sun', 'tooth', 'moon', 'drop', 'pan', 'plate', 'chat', 'book', 'w
 // ---------- Saved on this phone ----------
 const KEY = 'pianetino', TRY = !/\.github\.io$/.test(location.hostname);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-let canSave = true, raw = null, S = null, shift = TRY ? Number(get(`${KEY}-shift`)) || 0 : 0;
+let canSave = true, raw = null, S = null, older = null, shift = TRY ? Number(get(`${KEY}-shift`)) || 0 : 0;
 function put(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
 function pull() {
   const now = get(KEY); if (!now || now === raw) return;
   raw = now;
   try { S = R.clean(JSON.parse(now)); } catch { S = null; }
-  if (!S) put(`${KEY}-unreadable`, now); // Put aside, never thrown away.
+  if (S) return;
+  put(`${KEY}-unreadable`, now); // Put aside, never thrown away.
+  try { older = R.clean(JSON.parse(get(`${KEY}-copy`))); } catch { older = null; }
 }
 function save() {
   if (!S) return;
@@ -29,9 +31,11 @@ function save() {
 const now = () => Date.now() + shift * 864e5;
 let today = R.dayAt(now());
 pull();
+/** A second copy, once a day, for when the first one cannot be read. */
+function keepCopy() { if (S && raw && get(`${KEY}-copied`) !== today && put(`${KEY}-copy`, raw)) put(`${KEY}-copied`, today); }
 
 // ---------- State of the screen ----------
-let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, apps = {}, start = null, held = false, holdTimer;
+let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, seen = '', apps = {}, start = null, held = false, holdTimer;
 const viewDay = () => R.add(today, -back);
 const shortDay = (d) => `${+d.slice(8)} ${R.monthName(d).slice(0, 3)}`;
 const soon = (d) => { const n = R.gap(today, d); return n < -6 ? `ready since ${shortDay(d)}` : n < 0 ? `ready since ${R.DAYS[R.wd(d)]}` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? R.DAYS[R.wd(d)] : shortDay(d); };
@@ -52,6 +56,12 @@ function jobCard(t, d) {
   const on = R.ok(S, t.id, d), last = R.lastDone(S, t, d);
   return `<div class="card ${pop(t.id) ? 'drop' : ''}"><button class="hitcoin" data-tick="${t.id}" data-k="t-${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}">${plus(t.id)}${coin(t.grade, t.icon, on)}</button><div class="grow"><b>${esc(t.name)}</b><small>${on ? `Done. Back ${soon(R.add(d, t.every))}.` : `${t.mins ? `About ${t.mins} min. ` : ''}${last ? `Last done ${many(R.gap(last, d), 'day', 'days')} ago.` : ''}`}</small>${on || back ? '' : `<span class="pair"><button class="link" data-later="${t.id}" data-k="later">Not today</button><button class="link" data-other="${t.id}" data-k="other">Someone else did it</button></span>`}</div></div>`;
 }
+/** The one reward they are saving for. */
+function pinned() {
+  const r = S.pin && S.rewards.find((x) => x.id === S.pin); if (!r) return '';
+  const p = R.purse(S), ok = R.canGet(S, r, today);
+  return `<button class="pin" data-tab="shop" data-k="pin"><span class="grow"><b>${esc(r.name)}</b><span class="meter"><i style="width:${Math.min(100, Math.max(0, p / r.pts * 100))}%"></i></span></span><span class="when">${ok ? 'Ready' : p < r.pts ? `${num(r.pts - p)} to go` : 'Waits for the limit'}</span></button>`;
+}
 /** Evening tasks that are often only ticked the next morning. */
 function lastNight() {
   const d = R.add(today, -1), h = new Date(now()).getHours(); if (back || d < S.start || S.nightOff === today || h < 4 || h >= 14) return '';
@@ -66,11 +76,11 @@ function todayView() {
   const goals = [...R.live(S, 'goal'), ...R.live(S, 'once').filter((t) => { const l = R.lastDone(S, t); return !l || l === d; })], cols = shown.length + (editing ? 1 : 0) > 6 ? 4 : 3;
   return `<div class="head"><h1>${R.DAYS[R.wd(d)]} ${shortDay(d)}</h1><button class="purse" data-tab="shop" data-k="purse" aria-label="${num(R.purse(S))} points, open the shop">${coin('gold', 'star', true, 0, 'sm')}${num(R.purse(S))}</button></div>
   <div class="head"><div class="${today > S.start ? 'seg' : 'one'}" style="flex:1">${today > S.start ? `<button data-back="1" data-k="back-1" aria-pressed="${back === 1}">Yesterday</button><button data-back="0" data-k="back-0" aria-pressed="${back === 0}">Today</button>` : `Your first day`}</div><button class="icon" style="margin-top:14px" data-open="settings" data-k="gear" aria-label="Settings">${svg('gear')}</button></div>
-  ${canSave ? '' : '<p class="note">This phone is not letting the app save. Changes will be lost when you close it.</p>'}
   <section class="tray with" aria-label="Daily tasks"><button class="scene" data-tab="planet" data-k="scene" aria-label="${esc(S.pet)} ${G.SAYS[m]} Open the planet">${G.globe(S, d, { near: true, jump: !!popped })}<span class="says"><b>${esc(S.pet)}</b> ${G.SAYS[m]}</span></button>${lastNight()}
   <div class="state"><span>${editing ? 'Tap a task to change it.' : word}</span>${back ? '' : `<button class="link" style="margin:-8px 0" data-editing data-k="editing">${editing ? 'Done' : 'Edit'}</button>`}</div>
   <div class="slots c${cols}">${shown.map((y) => slot(y, d)).join('')}${editing || !all.length ? `<div class="slot"><button class="hit" data-new="daily" data-k="new">${coin('gold', 'plus', false)}<b>Add a task</b></button></div>` : ''}</div>
   ${editing || (x && x.full) || !minis(d).length ? '' : `<div class="foot"><button class="link" data-min data-k="min">${low ? 'Back to the full day' : 'Bad day? Do the minimum'}</button></div>`}</section>
+  ${back ? '' : pinned()}${!back && R.gap(S.start, today) < 3 && all.some((y) => y.c > 1) ? '<p class="note">Tap water once for each glass, or hold it to fill it at once.</p>' : ''}
   ${!back && S.backs.includes(today) ? `<p class="note"><b>Welcome back.</b> ${esc(S.pet)} slept well, and mushrooms grew on your planet while you were away. Nothing was lost. The shortest home job comes first today.</p>` : ''}
   ${low ? '<p class="note">Home jobs and goals can wait. Nothing you have is lost, and tomorrow is a normal day again.</p>' : ''}
   ${low && !jobs.length ? '' : `<h2>Home job ${back ? 'of the day' : 'for today'}</h2>${jobs.map((t) => jobCard(t, d)).join('')}${others.map((t) => `<div class="card"><span class="grow"><b>${esc(t.name)}</b><small>Someone else did it. Back ${soon(R.dueOn(S, t))}.</small></span><button class="link" data-mine="${t.id}" data-k="mine">Take back</button></div>`).join('')}${!jobs.length && next && !low ? jobCard(next, d) : ''}${!jobs.length && !next && !others.length ? `<p class="note">Nothing at home needs doing${back ? '' : ' today'}.${up && !back ? ` Next is: ${esc(up[1].name)}, ${soon(up[0])}.` : ''}</p>` : ''}`}
@@ -105,14 +115,25 @@ function homeView() {
 }
 
 // ---------- Trophies ----------
+/** A look back: one square for each day. Empty days are just sky. */
+function daysView() {
+  const m = seen || R.monthOf(today), first = `${m}-01`, prev = R.monthOf(R.add(first, -1)), ds = Array.from({ length: R.daysIn(m) }, (_, i) => R.add(first, i)), of = (d) => S.days[d], did = (d) => (of(d) ? Object.values(of(d).done).filter((e) => e.ok).length : 0);
+  const good = ds.filter((d) => of(d) && of(d).good).length, all = ds.reduce((n, d) => n + did(d), 0);
+  return `<div class="h2row"><h2>${R.monthName(first)} ${m.slice(0, 4)}</h2><span class="pair"><button class="icon" data-seen="${prev}" data-k="seen-a" aria-label="Month before" ${prev < R.monthOf(S.start) ? 'disabled' : ''}>‹</button><button class="icon" data-seen="${R.nextMonth(m)}" data-k="seen-b" aria-label="Month after" ${m >= R.monthOf(today) ? 'disabled' : ''}>›</button></span></div>
+  <p class="sub">${many(good, 'good day', 'good days')}, ${many(all, 'thing', 'things')} done.</p><div class="cal">${Array.from({ length: R.wd(first) }, () => '<i class="gap"></i>').join('')}${ds.map((d) => { const x = of(d), k = !x || !did(d) ? '' : x.full ? 'full' : x.good ? 'good' : 'some'; return `<span class="${k} ${d === today ? 'now' : ''}" role="img" aria-label="${+d.slice(8)}, ${k === 'full' ? 'everything done' : k === 'good' ? 'good day' : k ? `${did(d)} done` : 'nothing written down'}">${+d.slice(8)}</span>`; }).join('')}</div>
+  <p class="keys"><span><i class="some"></i>Something</span><span><i class="good"></i>Good day</span><span><i class="full"></i>Everything</span></p>`;
+}
 function trophyView() {
   const m = R.monthOf(today), y = m.slice(0, 4);
   const shelf = `<h2>Platinum shelf ${y}</h2><section class="tray" style="margin:0;padding:16px 8px"><div class="year">${R.MONTHS.map((n, i) => { const k = `${y}-${String(i + 1).padStart(2, '0')}`; return `<div class="${k === m ? 'now' : ''}">${coin('platinum', 'cup', !!S.won[`${k}:plat`])}${n.slice(0, 3)}</div>`; }).join('')}</div></section>`;
-  if (!S.lists[m]) return `<h1>Trophies</h1><section class="hero">${coin('platinum', 'cup', false)}<h2 class="plat">Warming up</h2><p class="sub">Your first trophy list starts on 1 ${R.monthName(`${S.firstMonth}-01`)}. Until then every tick already counts for points and for the planet.</p></section>${shelf}`;
+  if (!S.lists[m]) return `<h1>Trophies</h1><section class="hero">${coin('platinum', 'cup', false)}<h2 class="plat">Warming up</h2><p class="sub">Your first trophy list starts on 1 ${R.monthName(`${S.firstMonth}-01`)}. Until then every tick already counts for points and for the planet.</p></section>${daysView()}${shelf}`;
+  // On the first of a month yesterday can still be ticked, so last month's list stays open that day.
+  const pm = R.monthOf(R.add(today, -1)), open = pm !== m && S.lists[pm] ? R.month(S, pm).list.filter((t) => t.type === 'hand') : [];
+  const last = open.length ? `<h2>${R.monthName(`${pm}-01`)}, last chance today</h2><div class="rows">${open.map((t) => `<button class="row" data-hand="${t.id}" data-m="${pm}" data-k="hand-last" aria-pressed="${t.done}"><span style="--s:46px">${coin(t.grade, t.icon, t.done)}</span><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.text)}</small></span></button>`).join('')}</div>` : '';
   const { list, plat } = R.month(S, m), n = R.spare(S, m, today), sorted = [...list].sort((a, b) => (a.done - b.done) || (b.have / b.goal - a.have / a.goal));
   const line = (t) => `<span style="--s:46px">${coin(t.grade, t.icon, t.done)}</span><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.text)}${t.goal > 1 && t.type !== 'good' ? `, ${t.goal} ${{ goal: 'times', jobs: 'done' }[t.type] || 'days'}` : ''}${t.type === 'hand' && !t.done ? '. Tap when it is done.' : ''}</small>${t.done || t.goal === 1 ? '' : `<span class="meter ${t.grade}"><i style="width:${t.have / t.goal * 100}%"></i></span>`}</span><span class="when">${t.done ? `+${R.POINTS[t.grade]}` : t.goal === 1 ? '' : `${t.have} of ${t.goal}`}</span>`;
   return `<h1>${R.monthName(today)} trophies</h1><section class="hero">${coin('platinum', 'cup', plat.done, Math.min(100, plat.have / plat.goal * 100))}<h2 class="plat">${plat.title}</h2><p class="sub">${plat.done ? 'Yours. It stands on the shelf for good.' : `${Math.min(plat.have, plat.goal)} of ${plat.goal} trophies. ${n >= 0 ? `You can still miss ${many(n, 'whole day', 'whole days')} and get it.` : `Out of reach this month. The others still count, and ${R.monthName(`${R.nextMonth(m)}-01`)} starts a new list.`}`}</p>${plat.done ? '' : '<p class="sub small">One trophy may stay open, but not the good days.</p>'}</section>
-  <h2>This month</h2><div class="rows">${sorted.map((t) => (t.type === 'hand' ? `<button class="row" data-hand="${t.id}" data-k="hand" aria-pressed="${t.done}">${line(t)}</button>` : `<div class="row">${line(t)}</div>`)).join('')}</div>${shelf}`;
+  <h2>This month</h2><div class="rows">${sorted.map((t) => (t.type === 'hand' ? `<button class="row" data-hand="${t.id}" data-m="${m}" data-k="hand" aria-pressed="${t.done}">${line(t)}</button>` : `<div class="row">${line(t)}</div>`)).join('')}</div>${last}${daysView()}${shelf}`;
 }
 
 // ---------- Shop ----------
@@ -130,7 +151,8 @@ function shopView() {
 function startView() {
   start ??= { pet: 'Pip', limit: '40', off: {} };
   const list = (kind) => R.firstTasks().filter((t) => t.kind === kind).map((t) => `<label class="row"><span style="--s:40px">${coin(t.grade, t.icon, !start.off[t.id])}</span><span class="grow"><b>${esc(t.name)}</b><small>${kind === 'job' ? cap(rhythm(t.every)) : kind === 'goal' ? `${t.week} times a week` : t.count ? `${t.count} ${t.unit}` : t.hint || cap(t.grade)}</small></span><input type="checkbox" data-pick="${t.id}" ${start.off[t.id] ? '' : 'checked'}></label>`).join('');
-  return `<div class="globe" style="aspect-ratio:1.3;margin-top:0">${G.globe(R.create(today), today, { near: true })}</div>
+  const broken = get(`${KEY}-unreadable`) ? `<p class="note"><b>What was saved here could not be read.</b> Nothing was thrown away.${older ? ` There is a copy with ${many(Object.keys(older.days).length, 'day', 'days')} in it.` : ' If you have a backup, import it below.'}</p><div class="acts">${older ? '<button class="btn main" data-older>Use the copy</button>' : ''}<button class="btn" data-rescue>Save the unreadable file</button></div>` : '';
+  return `${broken}<div class="globe" style="aspect-ratio:1.3;margin-top:0">${G.globe(R.create(today), today, { near: true })}</div>
   <h1 style="margin-top:18px">A small planet, and it is yours</h1><p class="sub">Tick off everyday things and it grows. Missing a day never costs you anything.</p>
   <h3><label for="s-pet">Name of the creature</label></h3><input class="field" id="s-pet" data-start="pet" maxlength="14" value="${esc(start.pet)}" autocomplete="off">
   <h3><label for="s-limit">Money for rewards, euros a month</label></h3><input class="field" id="s-limit" data-start="limit" type="number" inputmode="numeric" min="0" value="${esc(start.limit)}">
@@ -154,7 +176,7 @@ function sample() {
 const chips = (field, opts) => `<div class="chips">${opts.map(([v, n]) => `<button data-set="${field}" data-v="${esc(v)}" data-k="${field}-${esc(v)}" aria-pressed="${String(draft[field]) === String(v)}">${n}</button>`).join('')}</div>`;
 function taskSheet() {
   const x = draft, fresh = !x.id, all = R.dailies(S).length, crowded = fresh && x.kind === 'daily' && all >= R.slots(S), t = fresh ? null : R.task(S, x.id), about = { bronze: 'A few minutes', silver: 'Some effort', gold: 'The one you avoid' };
-  if (fresh && ideas) return `<h2>Ideas</h2><p class="sub">A menu, not a to-do list. Pick one or two at a time.</p>${Ideas.tasks.map(([name, list], g) => { const left = list.map((y, i) => [y, i]).filter(([y]) => !S.tasks.some((k) => !k.gone && k.name === y[0])); return left.length ? `<details class="group" ${g ? '' : 'open'}><summary>${name}<span>${left.length}</span></summary><div class="chips">${left.map(([y, i]) => `<button data-idea="${g}-${i}">${coin(y[2], y[1], true, 0, 'sm')}<span>${esc(y[0])}<small>${{ daily: 'Every day', job: cap(rhythm(y[4].every || 7)), goal: y[4].week === 1 ? 'Once a week' : `${y[4].week} times a week`, once: 'Just once' }[y[3]]}</small></span></button>`).join('')}</div></details>` : ''; }).join('')}<div class="acts"><button class="btn" data-ideas>Back</button></div>`;
+  if (fresh && ideas) return `<h2>Ideas</h2><p class="sub">A menu, not a to-do list. Pick one or two at a time.</p>${R.removed(S).length ? `<details class="group"><summary>Removed before<span>${R.removed(S).length}</span></summary><div class="chips">${R.removed(S).map((k) => `<button data-revive="${k.id}">${coin(k.grade, k.icon, true, 0, 'sm')}<span>${esc(k.name)}<small>Bring back</small></span></button>`).join('')}</div></details>` : ''}${Ideas.tasks.map(([name, list], g) => { const left = list.map((y, i) => [y, i]).filter(([y]) => !S.tasks.some((k) => !k.gone && k.name === y[0])); return left.length ? `<details class="group" ${g ? '' : 'open'}><summary>${name}<span>${left.length}</span></summary><div class="chips">${left.map(([y, i]) => `<button data-idea="${g}-${i}">${coin(y[2], y[1], true, 0, 'sm')}<span>${esc(y[0])}<small>${{ daily: 'Every day', job: cap(rhythm(y[4].every || 7)), goal: y[4].week === 1 ? 'Once a week' : `${y[4].week} times a week`, once: 'Just once' }[y[3]]}</small></span></button>`).join('')}</div></details>` : ''; }).join('')}<div class="acts"><button class="btn" data-ideas>Back</button></div>`;
   return `<div class="head"><h2>${fresh ? 'New task' : 'Change task'}</h2>${fresh ? '<button class="btn" data-ideas data-k="ideas">Ideas</button>' : ''}</div>
   <h3><label for="f-name">What is it?</label></h3><input class="field" id="f-name" data-field="name" maxlength="40" value="${esc(x.name)}" placeholder="For example: make the bed" autocomplete="off">
   <h3>How often?</h3>${chips('kind', [['daily', 'Every day'], ['job', 'Home job'], ['goal', 'Times a week'], ['once', 'Just once']])}
@@ -164,7 +186,7 @@ function taskSheet() {
   <h3>What is it worth?</h3><div class="grades">${['bronze', 'silver', 'gold'].map((g) => `<button data-set="grade" data-v="${g}" data-k="grade-${g}" aria-pressed="${x.grade === g}">${coin(g, x.icon, true)}<b>${cap(g)}, ${R.POINTS[g]}</b>${about[g]}</button>`).join('')}</div>
   <h3>Picture</h3><div class="icons">${PICK.map((n) => `<button data-set="icon" data-v="${n}" data-k="icon-${n}" aria-label="${n}" aria-pressed="${x.icon === n}">${svg(n)}</button>`).join('')}</div>
   ${crowded ? `<p class="note">You already have ${all} daily tasks. ${R.slots(S) < R.MAX_SLOTS ? `The next slot opens after ${many(R.PER_SLOT - R.goodDays(S) % R.PER_SLOT, 'more good day', 'more good days')}. ` : ''}Starting small works better, but it is your call.</p>` : ''}
-  <p class="sub" id="err" role="alert"></p><div class="acts">${fresh ? '<button class="btn" data-close>Cancel</button>' : '<button class="btn" data-remove>Remove</button>'}<button class="btn main" data-save>${crowded ? 'Add it anyway' : fresh ? 'Add' : 'Save'}</button></div>${fresh ? '' : '<div class="foot"><button class="link" data-close>Cancel</button></div>'}`;
+  <p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>${crowded ? 'Add it anyway' : fresh ? 'Add' : 'Save'}</button></div>${fresh ? '' : '<div class="foot"><button class="link" data-remove>Remove this task</button></div><p class="sub small center">You keep its points, and can bring it back under Ideas.</p>'}`;
 }
 function rewardSheet() {
   const x = draft;
@@ -172,7 +194,7 @@ function rewardSheet() {
   return `<div class="head"><h2>${x.id ? 'Change reward' : 'New reward'}</h2>${x.id ? '' : '<button class="btn" data-ideas data-k="ideas">Ideas</button>'}</div><h3><label for="f-name">What do you get?</label></h3><input class="field" id="f-name" data-field="name" maxlength="40" value="${esc(x.name)}" autocomplete="off">
   <div class="two"><div><h3><label for="f-eur">Costs in euros</label></h3><input class="field" id="f-eur" data-field="eur" type="number" inputmode="decimal" min="0" value="${esc(x.eur)}"></div><div><h3><label for="f-pts">Price in points</label></h3><input class="field" id="f-pts" data-field="pts" type="number" inputmode="numeric" min="1" value="${esc(x.pts)}"></div></div>
   <p class="sub">€1 is 100 points unless you change it. Free rewards can have any price.</p>
-  <p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" ${x.id ? 'data-remove' : 'data-close'}>${x.id ? 'Remove' : 'Cancel'}</button><button class="btn main" data-save>${x.id ? 'Save' : 'Add'}</button></div>${x.id ? '<div class="foot"><button class="link" data-close>Cancel</button></div>' : ''}`;
+  <p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>${x.id ? 'Save' : 'Add'}</button></div>${x.id ? `<div class="foot"><button class="link" data-pin="${x.id}">${S.pin === x.id ? 'Take off Today' : 'Show on Today'}</button><button class="link" data-remove>Remove this reward</button></div>` : ''}`;
 }
 function settingsSheet() {
   const what = { gym: 'A finished workout or run.', cook: 'A meal you marked as cooked. It counts for the day it was planned.', italian: 'A finished lesson, and the latest day you did reviews. Exercises are not seen yet.' }, word = { found: 'Connected', none: 'Not found', error: 'Could not be read' };
@@ -185,9 +207,10 @@ function settingsSheet() {
 }
 const limitSheet = () => `<h2>Money limit</h2><h3><label for="f-limit">Euros a month for rewards</label></h3><input class="field" id="f-limit" data-field="limit" type="number" inputmode="numeric" min="0" value="${esc(draft.limit)}"><p class="sub">It counts from this month on. The app never pays for anything, it only tells you when a reward fits.</p><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
 const buySheet = () => { const r = S.rewards.find((x) => x.id === draft.id); return `<h2>Get this?</h2><p style="margin-top:10px">${esc(r.name)} takes ${num(r.pts)} points${r.eur ? ` and ${eur(r.eur)} of your limit` : ''}. You keep ${num(R.purse(S) - r.pts)} points.</p>${r.eur ? '<p class="sub">You buy it yourself. The app does not pay.</p>' : ''}<div class="acts"><button class="btn" data-close>Not now</button><button class="btn main" data-save>Get it</button></div>`; };
+const backSheet = () => { const b = S.bought.find((x) => x.id === draft.id); return b ? `<h2>Give this back?</h2><p style="margin-top:10px">${esc(b.name)} leaves your list${b.decor ? ' and your planet' : ''}, and you get ${num(b.pts)} points back${b.eur ? `, with ${eur(b.eur)} of your limit` : ''}.</p><div class="acts"><button class="btn" data-close>Keep it</button><button class="btn main" data-save>Give back</button></div>` : '<div class="acts"><button class="btn" data-close>Close</button></div>'; };
 const petSheet = () => `<h2>Name your creature</h2><h3><label for="f-pet">Name</label></h3><input class="field" id="f-pet" data-field="pet" maxlength="14" value="${esc(draft.pet)}" autocomplete="off"><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
 const importSheet = () => `<h2>Use this backup?</h2><p style="margin-top:10px">It has ${many(Object.keys(draft.data.days).length, 'day', 'days')}, level ${R.levelOf(R.goodDays(draft.data))} and ${num(R.purse(draft.data))} points.${S ? ' It replaces everything that is in the app now.' : ''}</p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Use it</button></div>`;
-const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], pet: [petSheet, 'Name'], restore: [importSheet, 'Backup'] };
+const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Name'], restore: [importSheet, 'Backup'] };
 
 // ---------- Drawing ----------
 const TABS = [['today', 'Today', 'tray'], ['planet', 'Planet', 'globe'], ['home', 'Home jobs', 'home'], ['trophies', 'Trophies', 'cup'], ['shop', 'Shop', 'gift']];
@@ -196,7 +219,7 @@ const byKey = (k) => k && document.querySelector(`[data-k="${CSS.escape(k)}"]`);
 function draw(top) {
   const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null, old = $('.sheet'), y = old ? old.scrollTop : 0;
   document.documentElement.dataset.look = S && LOOKS.some(([k]) => k === S.look) ? S.look : 'felt';
-  $('#screen').innerHTML = S ? VIEWS[tab]() : startView();
+  $('#screen').innerHTML = (canSave ? '' : '<p class="note full"><b>This phone is not letting the app save.</b> Its storage may be full. Changes will be lost when you close the app, so make a backup in Settings.</p>') + (S ? VIEWS[tab]() : startView());
   $('#tabs').hidden = !S;
   $('#tabs').innerHTML = TABS.map(([k, n, i]) => `<button data-tab="${k}" data-k="tab-${k}" ${k === tab ? 'aria-current="page"' : ''}>${svg(i)}${n}</button>`).join('');
   $('#over').innerHTML = sheet ? `<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" aria-label="${SHEETS[sheet][1]}" tabindex="-1">${SHEETS[sheet][0]()}</div></div>` : '';
@@ -217,7 +240,9 @@ function banner() {
 function celebrate(list) { if (!list.length) return; const idle = !$('#banner').innerHTML; queue.push(...list); queue.length = Math.min(queue.length, 5); if (idle) banner(); }
 /** After every change: trophies, saving, drawing, and saying what is new. */
 function changed(d, { untick = false, was = R.tally(S), first = [] } = {}) {
-  const won = R.award(S, R.monthOf(d), untick); save(); draw(); celebrate([...first, ...won, ...G.grown(was, R.tally(S))]);
+  const won = R.award(S, R.monthOf(d), untick), is = R.tally(S), at = (n) => Math.min(R.MAX_SLOTS, R.SLOTS + Math.floor(n / R.PER_SLOT));
+  const room = at(is.good) > at(was.good) ? [{ grade: 'gold', icon: 'plus', note: `${is.good} good days`, title: 'Room for one more daily task' }] : [];
+  save(); draw(); celebrate([...first, ...won, ...room, ...G.grown(was, is)]);
 }
 
 // ---------- Actions ----------
@@ -231,7 +256,7 @@ function newDay() {
   const d = R.dayAt(now()), moved = d !== today; today = d;
   if (moved) { back = 0; editing = false; }
   if (!S) return moved;
-  R.ensureMonth(S, today); const home = R.comeBack(S, today);
+  keepCopy(); R.ensureMonth(S, today); const home = R.comeBack(S, today);
   if (moved || home) save();
   return moved || home;
 }
@@ -248,12 +273,13 @@ function saveSheet() {
   const x = draft, id = (p) => p + Date.now().toString(36);
   if (sheet === 'restore') { if (S) put(`${KEY}-before`, JSON.stringify(S)); S = x.data; sheet = draft = null; tab = 'today'; newDay(); save(); draw(true); return void look(); }
   if (sheet === 'buy') { const r = S.rewards.find((k) => k.id === x.id); if (R.canGet(S, r, today)) S.bought.push({ id: id('b'), name: r.name, eur: r.eur, pts: r.pts, date: today }); save(); return close(); }
+  if (sheet === 'giveback') { S.bought = S.bought.filter((b) => b.id !== x.id); save(); return close(); }
   if (sheet === 'limit') { const n = Number(x.limit); if (x.limit === '' || !(n >= 0)) return fail('Write a number, 0 or more.', 'limit'); R.setLimit(S, n, today); save(); return close(); }
   if (sheet === 'pet') { const n = x.pet.trim(); if (!n) return fail('Write a name first.', 'pet'); S.pet = n; save(); return close(); }
   x.name = x.name.trim(); if (!x.name) return fail('Give it a name first.', 'name');
   if (sheet === 'reward') {
-    x.eur = Number(x.eur); x.pts = Math.round(Number(x.pts));
-    if (!(x.eur >= 0)) return fail('Write the cost as a number, 0 if it is free.', 'eur'); if (!(x.pts >= 1)) return fail('Write a price of at least 1 point.', 'pts');
+    const eur = String(x.eur).trim() === '' ? NaN : Math.round(Number(x.eur) * 100) / 100; x.pts = Math.round(Number(x.pts)); if (eur >= 0) x.eur = eur; delete x.own;
+    if (!(eur >= 0)) return fail('Write the cost as a number, 0 if it is free.', 'eur'); if (!(x.pts >= 1)) return fail('Write a price of at least 1 point.', 'pts');
     if (x.id) Object.assign(S.rewards.find((r) => r.id === x.id), x); else S.rewards.push({ ...x, id: id('r') });
     save(); return close();
   }
@@ -263,11 +289,12 @@ function saveSheet() {
   const old = x.id && R.task(S, x.id); if (old && old.kind === 'job' && !t.last) delete old.last;
   R.saveTask(S, t, today, id('n')); editing = false; sheet = draft = null; changed(today);
 }
+function download(text, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 async function exportBackup() {
   const text = JSON.stringify({ app: 'pianetino', saved: today, data: S }), name = `pianetino-${today}.json`, file = new File([text], name, { type: 'application/json' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    else download(text, name);
     S.backed = today; save(); draw();
   } catch (e) { if (e.name !== 'AbortError') fail('The backup could not be saved. Try again.'); }
 }
@@ -287,12 +314,14 @@ function turn(to, smooth) { spin = to; const g = $('#globe .spin'); if (g) { g.s
 
 document.addEventListener('click', (e) => {
   if (held) { held = false; return; }
+  pull(); // Another window may have saved something.
   if (e.target.hasAttribute && e.target.hasAttribute('data-veil')) return close();
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; } tab = D.tab; editing = false; draw(true); }
+  if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; seen = ''; } tab = D.tab; editing = false; draw(true); }
   else if (D.back) { back = +D.back; editing = false; draw(true); }
   else if (D.tick) tick(D.tick, viewDay());
   else if (D.less) tick(D.less, viewDay(), { less: true });
+  else if (D.seen) { seen = D.seen; draw(); }
   else if (D.few) { few = { mins: +D.few, skip: [] }; draw(); }
   else if (D.another) { few.skip.push(D.another); draw(); }
   else if (D.now) { few = null; tick(D.now, today); }
@@ -307,23 +336,27 @@ document.addEventListener('click', (e) => {
   else if (D.new) open('task', { name: '', icon: { job: 'broom', goal: 'star' }[D.new] || 'sun', grade: D.new === 'daily' ? 'bronze' : 'silver', kind: D.new, part: 1, count: 1, every: 7, week: 3, mini: '' });
   else if ('ideas' in D) { ideas = !ideas; draw(); $('.sheet').scrollTop = 0; }
   else if (D.idea) { const [g, i] = D.idea.split('-'), [name, icon, grade, kind, more] = Ideas.tasks[g][1][i]; draft = { ...draft, name, icon, grade, kind, count: 1, mini: '', first: more.month ? R.nextFirst(today, more.month) : '', ...more }; delete draft.month; ideas = false; draw(); $('.sheet').scrollTop = 0; }
+  else if (D.revive) { R.bringBack(S, D.revive, today); editing = false; sheet = draft = null; changed(today); }
+  else if (D.pin) { if (S.pin === D.pin) delete S.pin; else S.pin = D.pin; save(); close(); }
   else if (D.gift) { const [name, e2, pts] = Ideas.rewards[D.gift]; draft = { name, eur: e2, pts }; ideas = false; draw(); }
   else if ('did' in D) { const id = draft.id; sheet = draft = null; tick(id, today); }
-  else if (D.reward) open('reward', D.reward === 'new' ? { name: '', eur: 10, pts: 1000 } : copy(S.rewards.find((r) => r.id === D.reward)));
+  else if (D.reward) open('reward', D.reward === 'new' ? { name: '', eur: 10, pts: 1000 } : ((r) => ({ ...copy(r), own: r.pts !== Math.round(r.eur * 100) }))(S.rewards.find((r) => r.id === D.reward)));
   else if (D.buy) open('buy', { id: D.buy });
   else if (D.decor) { const [id, name, pts] = G.DECOR.find((x) => x[0] === D.decor); if (R.purse(S) >= pts) { S.bought.push({ id: `b${Date.now().toString(36)}`, name, eur: 0, pts, date: today, decor: id }); save(); tab = 'planet'; spin = G.DECOR_AT[id] && !['balloon', 'rocket'].includes(id) ? 14 - G.DECOR_AT[id] : 0; draw(true); } }
-  else if (D.return) { S.bought = S.bought.filter((x) => x.id !== D.return); save(); draw(); }
-  else if (D.hand) { const k = `${R.monthOf(today)}:${D.hand}`, on = !!S.hand[k]; if (on) delete S.hand[k]; else S.hand[k] = 1; changed(today, { untick: on }); }
+  else if (D.return) open('giveback', { id: D.return });
+  else if (D.hand) { const k = `${D.m}:${D.hand}`, on = !!S.hand[k]; if (on) delete S.hand[k]; else S.hand[k] = 1; changed(D.m === R.monthOf(today) ? today : R.add(today, -1), { untick: on }); }
   else if (D.turn) { $('#screen').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); turn(16 - G.THINGS.find((t) => t[0] === D.turn)[4], true); }
   else if (D.open) open(D.open, { limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet });
   else if (D.setlook) { S.look = D.setlook; save(); draw(); }
   else if (D.set) { draft[D.set] = D.v; draw(); }
   else if ('save' in D) saveSheet();
-  else if ('remove' in D) { if (sheet === 'reward') { S.rewards = S.rewards.filter((r) => r.id !== draft.id); save(); close(); } else { R.removeTask(S, draft.id, today); editing = false; sheet = draft = null; changed(today); } }
+  else if ('remove' in D) { if (sheet === 'reward') { S.rewards = S.rewards.filter((r) => r.id !== draft.id); if (S.pin === draft.id) delete S.pin; save(); close(); } else { R.removeTask(S, draft.id, today); editing = false; sheet = draft = null; changed(today); } }
   else if ('close' in D) close();
   else if ('export' in D) exportBackup();
   else if ('import' in D) $('#file').click();
   else if ('begin' in D) begin();
+  else if ('older' in D) { S = older; older = null; newDay(); save(); draw(true); look(); }
+  else if ('rescue' in D) download(get(`${KEY}-unreadable`), 'pianetino-unreadable.json');
   else if (TRY && 'sample' in D) { S = sample(); save(); draw(true); }
   else if (TRY && 'tomorrow' in D) { shift++; put(`${KEY}-shift`, String(shift)); sheet = draft = null; tab = 'today'; newDay(); draw(true); }
   else if (TRY && 'reset' in D) { S = raw = null; shift = 0; try { localStorage.removeItem(KEY); localStorage.removeItem(`${KEY}-shift`); } catch { /* Nothing saved. */ } sheet = draft = null; tab = 'today'; newDay(); draw(true); }
@@ -333,7 +366,8 @@ document.addEventListener('input', (e) => {
   if (D.pick) { if (e.target.checked) delete start.off[D.pick]; else start.off[D.pick] = 1; e.target.closest('label').querySelector('.coin').classList.toggle('on', e.target.checked); return; }
   if (D.start) { start[D.start] = v; return; }
   if (!D.field || !draft) return; draft[D.field] = v;
-  if (sheet === 'reward' && D.field === 'eur' && Number(v) > 0) { draft.pts = Math.round(Number(v) * 100); $('#f-pts').value = draft.pts; }
+  if (sheet === 'reward' && D.field === 'pts') draft.own = true;
+  if (sheet === 'reward' && D.field === 'eur' && Number(v) > 0 && !draft.own) { draft.pts = Math.round(Number(v) * 100); $('#f-pts').value = draft.pts; }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) close(); });
 // Holding a counted task (water) fills it at once. Dragging turns the planet.
@@ -353,6 +387,15 @@ const wake = () => { if (document.visibilityState !== 'visible') return; const b
 document.addEventListener('visibilitychange', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 addEventListener('storage', () => { const before = raw; pull(); if (raw !== before && !sheet) draw(); });
-setInterval(() => { if (newDay() && !sheet) draw(true); }, 60000);
+setInterval(() => { pull(); if (newDay() && !sheet) draw(true); }, 60000);
 newDay(); draw(); look();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// A new version waits until this page has all its files, then takes over in one go.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const sw = navigator.serviceWorker, had = !!sw.controller, go = (w) => w && w.postMessage('go');
+  sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    if (had) go(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller) go(w); }); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  sw.addEventListener('controllerchange', () => { if (had && !sheet && S) location.reload(); });
+}

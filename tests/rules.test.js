@@ -178,3 +178,17 @@ test('a backup comes back exactly, and rubbish is refused or cleaned', () => {
   const odd = R.clean({ v: 1, start: START, tasks: [{ id: 'a"><img>', kind: 'daily' }, { id: 'ok', kind: 'daily', grade: '"><script>', icon: '<b>' }] });
   assert.deepEqual(odd.tasks.map((t) => [t.id, t.grade, t.icon]), [['ok', 'bronze', 'star']]);
 });
+test('nothing earned is lost by changing tasks or tapping Bad day', () => {
+  const S = R.create('2027-01-04'), gym = S.tasks.find((t) => t.id === 'gym'), pts = () => R.purse(S);
+  for (const d of ['2027-01-04', '2027-01-05', '2027-01-06']) R.tick(S, 'gym', d);
+  const had = pts(); gym.week = 1; R.tick(S, 'gym', '2027-01-07'); assert.equal(pts(), had);
+  const d = '2027-01-08'; for (const id of ['am', 'kitchen', 'italian', 'read']) R.tick(S, id, d); assert.equal(S.days[d].good, 'full');
+  R.saveTask(S, { name: 'New', icon: 'sun', grade: 'bronze', kind: 'daily', part: 1, count: 1 }, d, 'n9'); R.setMin(S, d, true); R.setMin(S, d, false);
+  R.tick(S, 'water', d); R.tick(S, 'water', d, { less: true }); assert.equal(S.days[d].good, 'full');
+  R.tick(S, 'read', d); assert.equal(S.days[d].good, '');
+});
+test('cents add up, a missing task does no harm, a removed one comes back', () => {
+  const S = R.create('2027-01-04'); S.bought.push({ id: 'b1', name: 'x', eur: 24.35, pts: 1, date: '2027-01-05' }); assert.equal(R.money(S, '2027-01-05'), 15.65);
+  R.tick(S, 'am', '2027-01-04'); const raw = JSON.parse(JSON.stringify(S)); raw.days['2027-01-04'].tray.push({ id: 'ghost', c: 1, mini: '' }); assert.ok(!R.clean(raw).days['2027-01-04'].tray.some((t) => t.id === 'ghost'));
+  R.removeTask(S, 'read', '2027-01-05'); assert.equal(R.removed(S)[0].id, 'read'); R.bringBack(S, 'read', '2027-01-05'); assert.equal(R.removed(S).length, 0); assert.equal(R.task(S, 'read').feed, 'tree');
+});

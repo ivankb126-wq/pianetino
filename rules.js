@@ -95,16 +95,16 @@
     if (next === n) return null;
     const w = old && old.w ? old.w : POINTS[t.grade];
     if (next <= 0) delete x.done[id];
-    else x.done[id] = { n: next, c, ok: next >= c, w, p: next >= c ? w : 0, f: t.kind === 'job' ? 'house' : t.feed || 'wild', k: t.kind };
+    else x.done[id] = { n: next, c, ok: next >= c, w, p: next >= c && t.kind !== 'goal' ? w : 0, f: t.kind === 'job' ? 'house' : t.feed || 'wild', k: t.kind };
     if (t.kind === 'goal') payWeek(S, t, d);
-    judge(S, d, next < n);
+    judge(S, d, !!slot && !!old && old.ok && !(x.done[id] && x.done[id].ok));
     const e = x.done[id];
     return { up: next > n, finished: next > n && !!e && e.ok, p: e ? e.p : 0 };
   }
   /** A weekly goal pays for its first days of the week, up to the weekly number. */
-  function payWeek(S, t, d) { let k = 0; for (const x of week(d)) { const e = entry(S, t.id, x); if (e && e.ok) e.p = ++k <= t.week ? e.w : 0; } }
+  function payWeek(S, t, d) { const es = week(d).map((x) => entry(S, t.id, x)).filter((e) => e && e.ok); let left = t.week - es.filter((e) => e.p).length; for (const e of es) if (!e.p && left > 0) { e.p = e.w; left--; } }
 
-  function setMin(S, d, on) { openDay(S, d).min = on; judge(S, d, true); }
+  function setMin(S, d, on) { openDay(S, d).min = on; judge(S, d, !on && S.days[d].good === 'mini'); }
 
   /** Adding, changing or removing a task. Today's tray follows; earlier days keep theirs. */
   function followToday(S, today) {
@@ -125,6 +125,9 @@
     }
     followToday(S, today);
   }
+  /** Tasks that were removed, newest first, unless one with the same name is back already. */
+  const removed = (S) => S.tasks.filter((t) => t.gone && !S.tasks.some((k) => !k.gone && k.name === t.name)).reverse();
+  function bringBack(S, id, today) { delete task(S, id).gone; followToday(S, today); }
   function removeTask(S, id, today) { task(S, id).gone = true; followToday(S, today); }
 
   // ---------- Home jobs ----------
@@ -233,7 +236,7 @@
   const limitAt = (S, m) => S.limits[Object.keys(S.limits).filter((k) => k <= m).sort().pop()] ?? 0;
   /** A changed limit counts from this month on; months that have passed keep theirs. */
   function setLimit(S, n, today) { S.limits[monthOf(today) < S.firstMonth ? S.firstMonth : monthOf(today)] = n; }
-  function money(S, today) { let sum = 0; for (let m = S.firstMonth; m <= monthOf(today); m = nextMonth(m)) sum += limitAt(S, m); return sum - S.bought.reduce((n, b) => n + b.eur, 0); }
+  function money(S, today) { let sum = 0; for (let m = S.firstMonth; m <= monthOf(today); m = nextMonth(m)) sum += limitAt(S, m); return Math.round((sum - S.bought.reduce((n, b) => n + b.eur, 0)) * 100) / 100; }
   const canGet = (S, r, today) => purse(S) >= r.pts && (r.eur === 0 || money(S, today) >= r.eur);
   /** The month in which the money limit covers a price, or null within three years. */
   function coveredIn(S, eur, today) { let left = money(S, today), m = monthOf(today); for (let i = 0; i < 36; i++) { if (left >= eur) return m; m = nextMonth(m); left += m >= S.firstMonth ? limitAt(S, m) : 0; } return null; }
@@ -286,7 +289,7 @@
     S.bought = arr(o.bought).filter((b) => b && word(b.id) && isDay(b.date)).map((b) => ({ id: String(b.id), name: text(b.name), eur: Math.max(0, numb(b.eur)), pts: Math.max(0, numb(b.pts)), date: b.date, ...(word(b.decor) ? { decor: b.decor } : {}) }));
     for (const [d, x] of Object.entries(obj(o.days))) if (isDay(d) && x) {
       const done = {}; for (const [id, e] of Object.entries(obj(x.done))) if (word(id) && e) done[id] = { n: numb(e.n, 1), c: numb(e.c, 1), ok: !!e.ok, w: numb(e.w), p: numb(e.p), f: word(e.f, 'wild'), k: KINDS.includes(e.k) ? e.k : 'daily' };
-      S.days[d] = { tray: arr(x.tray).filter((t) => t && word(t.id)).map((t) => ({ id: String(t.id), c: numb(t.c, 1), mini: text(t.mini, 30) })), done, min: !!x.min, good: ['full', 'mini'].includes(x.good) ? x.good : '', full: !!x.full };
+      S.days[d] = { tray: arr(x.tray).filter((t) => t && S.tasks.some((k) => k.id === t.id)).map((t) => ({ id: String(t.id), c: numb(t.c, 1), mini: text(t.mini, 30) })), done, min: !!x.min, good: ['full', 'mini'].includes(x.good) ? x.good : '', full: !!x.full };
     }
     for (const [k, n] of Object.entries(obj(o.limits))) if (isMonth(k)) S.limits[k] = Math.max(0, numb(n));
     for (const [k, n] of Object.entries(obj(o.won))) if (/^\d{4}-\d\d:[\w-]+$/.test(k)) S.won[k] = numb(n);
@@ -294,9 +297,9 @@
     for (const [k, n] of Object.entries(obj(o.seen))) if (n) S.seen[k] = 1;
     for (const [m, l] of Object.entries(obj(o.lists))) if (isMonth(m)) S.lists[m] = arr(l).filter((t) => t && /^[\w-]+$/.test(t.id)).map((t) => ({ id: t.id, title: text(t.title, 80), text: text(t.text, 80), grade: grade(t.grade), icon: word(t.icon, 'star'), goal: Math.max(1, numb(t.goal, 1)), type: word(t.type, 'day'), ...(word(t.task) ? { task: t.task } : {}) }));
     for (const [d, l] of Object.entries(obj(o.later))) if (isDay(d)) S.later[d] = arr(l).map(String);
-    S.backs = arr(o.backs).filter(isDay);
+    S.backs = arr(o.backs).filter(isDay); if (S.rewards.some((r) => r.id === o.pin)) S.pin = o.pin;
     return S;
   }
 
-  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
+  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, removed, bringBack, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
 })(globalThis);
