@@ -232,3 +232,12 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .stamp.big{width:62px;height:74px;outline-color:#d9c7a4;outline-width:2px;outline-style:dashed;outline-offset:-4px;background:#f6e6c4;align-content:center;gap:3px}.stamp.big svg{width:30px;height:30px}.stamp i{font:700 13px/1 Georgia,serif}
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px dotted #cdb98f;padding-top:9px;font-size:13px;text-align:center;line-height:1.25}.facts b{display:block;font-size:20px}
 @media (prefers-reduced-motion:reduce){.bub{animation:none}}
+
+/* the other apps */
+.apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:14px}
+.apps a{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:78px;padding:4px 0;border-radius:16px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:600}
+.apps a:active{background:var(--panel)}
+.apps img,.over img{border-radius:23%;display:block}
+.over summary{gap:11px}.over summary b{flex:1}.over .yes{color:var(--act);font-weight:700}
+.over .in{padding:2px 2px 8px}.over .in>.chips{margin:9px 0}
+.over ol{margin:12px 0;padding-left:22px;display:grid;gap:10px;font-size:16px}.over ol a{color:var(--act);font-weight:650}

@@ -1,5 +1,5 @@
 'use strict';
-const R = window.Rules, G = window.Planet, W = window.Worlds, T = window.Words, I = window.Icons;
+const R = window.Rules, G = window.Planet, W = window.Worlds, T = window.Words, A = window.Apps, I = window.Icons;
 const $ = (q) => document.querySelector(q);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -35,7 +35,7 @@ pull();
 function keepCopy() { if (S && raw && get(`${KEY}-copied`) !== today && put(`${KEY}-copy`, raw)) put(`${KEY}-copied`, today); }
 
 // ---------- State of the screen ----------
-let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, seen = '', where = '', zoom = '', peek = 0, apps = {}, start = null, held = false, holdTimer;
+let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, seen = '', where = '', zoom = '', peek = 0, has = {}, apps = {}, start = null, held = false, holdTimer;
 const viewDay = () => R.add(today, -back);
 const shortDay = (d) => `${+d.slice(8)} ${R.monthName(d).slice(0, 3)}`;
 const longDay = (d) => `${+d.slice(8)} ${R.monthName(d)}${d.slice(0, 4) === today.slice(0, 4) || R.gap(today, d) < 60 && d > today ? '' : ` ${d.slice(0, 4)}`}`;
@@ -81,12 +81,38 @@ function todayView() {
   <div class="state"><span>${editing ? 'Tap a task to change it.' : word}</span>${back ? '' : `<button class="link" style="margin:-8px 0" data-editing data-k="editing">${editing ? 'Done' : 'Edit'}</button>`}</div>
   <div class="slots c${cols}">${shown.map((y) => slot(y, d)).join('')}${editing || !all.length ? `<div class="slot"><button class="hit" data-new="daily" data-k="new">${coin('gold', 'plus', false)}<b>Add a task</b></button></div>` : ''}</div>
   ${editing || (x && x.full) || !minis(d).length ? '' : `<div class="foot"><button class="link" data-min data-k="min">${low ? 'Back to the full day' : 'Bad day? Do the minimum'}</button></div>`}</section>
-  ${back ? '' : newCard()}${back ? '' : pinned()}${!back && R.gap(S.start, today) < 3 && all.some((y) => y.c > 1) ? '<p class="note">Tap water once for each glass, or hold it to fill it at once.</p>' : ''}
+  ${back || editing ? '' : appsRow()}${back ? '' : newCard()}${back ? '' : pinned()}${!back && R.gap(S.start, today) < 3 && all.some((y) => y.c > 1) ? '<p class="note">Tap water once for each glass, or hold it to fill it at once.</p>' : ''}
   ${!back && S.backs.includes(today) ? `<p class="note"><b>Welcome back.</b> ${esc(S.pet)} slept well, and mushrooms grew on your planet while you were away. Nothing was lost. The shortest home job comes first today.</p>` : ''}
   ${!back && today === S.start && get(PAST) ? '<p class="note"><b>This is the real start.</b> The practice days are put aside. You can find them in Settings, under Start date.</p>' : ''}
   ${low ? '<p class="note">Home jobs and goals can wait. Nothing you have is lost, and tomorrow is a normal day again.</p>' : ''}
   ${low && !jobs.length ? '' : `<h2>Home job ${back ? 'of the day' : 'for today'}</h2>${jobs.map((t) => jobCard(t, d)).join('')}${others.map((t) => `<div class="card"><span class="grow"><b>${esc(t.name)}</b><small>Someone else did it. Back ${soon(R.dueOn(S, t))}.</small></span><button class="link" data-mine="${t.id}" data-k="mine">Take back</button></div>`).join('')}${!jobs.length && next && !low ? jobCard(next, d) : ''}${!jobs.length && !next && !others.length ? `<p class="note">Nothing at home needs doing${back ? '' : ' today'}.${up && !back ? ` Next is: ${esc(up[1].name)}, ${soon(up[0])}.` : ''}</p>` : ''}`}
   ${low ? '' : `<div class="h2row"><h2>Goals</h2><button class="link" data-new="goal" data-k="newgoal">Add</button></div>${goals.map((t) => { const on = R.ok(S, t.id, d), w = t.kind === 'goal' ? R.weekCount(S, t.id, d) : 0; return `<div class="card ${pop(t.id) ? 'drop' : ''}"><button class="hitcoin" data-tick="${t.id}" data-k="t-${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}">${plus(t.id)}<span style="--s:58px;display:block">${coin(t.grade, t.icon, on)}</span></button><button class="grow" style="text-align:left" data-edit="${t.id}" data-k="e-${t.id}"><b>${esc(t.name)}</b><small>${t.kind === 'goal' ? `${w} of ${t.week} this week${t.auto && apps[t.auto] === 'found' ? `, from ${APP[t.auto]}` : ''}` : 'Once'}</small>${t.kind === 'goal' ? `<span class="pips">${Array.from({ length: t.week }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button></div>`; }).join('') || '<p class="note">No goals yet.</p>'}`}`;
+}
+
+// ---------- The other apps ----------
+/** Notes of the one-time move. Kept apart from the ticks, so a backup or a clean start does not touch them. */
+const OVER = `${KEY}-over`;
+let over = (() => { try { const o = JSON.parse(get(OVER)); return o && o.from && o.ok ? o : null; } catch { return null; } })() || { from: {}, ok: {}, hide: false };
+let atApp = ''; // The one that is unfolded in the guide.
+const saveOver = () => put(OVER, JSON.stringify(over));
+const appLink = (a, inner, more = '') => `<a href="${more ? a.settings : a.href}" data-app="${a.id}" data-k="app-${a.id}" ${more}>${inner}</a>`;
+const appsRow = () => `<nav class="apps" aria-label="My apps">${A.map((a) => appLink(a, `<img src="${a.icon}" alt="" width="50" height="50">${a.short}`)).join('')}</nav>${over.hide ? '' : '<p class="center"><button class="link" data-open="over" data-k="over">Bring your apps over</button></p>'}`;
+function overSheet() {
+  const days = Object.keys(S.days).length, next = A.find((a) => !over.ok[a.id] && over.from[a.id] !== 'no'), all = !next && A.some((a) => over.ok[a.id]);
+  const one = (a) => {
+    const from = over.from[a.id], done = over.ok[a.id], state = done ? 'Checked' : from === 'no' ? 'Not used' : has[a.id] ? 'Has data here' : 'Empty here';
+    const steps = `<ol><li>${from === 'week' ? `Open the <b>Week</b> icon, and open ${a.name} from there.` : `Open the <b>old ${a.name} icon</b> on your Home Screen, not the one in Pianetino.`} Go to ${a.where} and tap <b>${a.out}</b>. Pick Save to Files.${from === 'week' ? ' Do this even if you have an older file. That one misses everything since then.' : ''}</li>
+      <li>Come back to the Pianetino icon and ${appLink(a, `open ${a.name} here`, 'data-guide')}. ${a.first || ''} Tap <b>${a.into}</b> and choose the file with today’s date. ${a.adds ? 'It adds to what is there and removes nothing. So if you have ticks in both places, you can bring both.' : has[a.id] ? `<b>Careful:</b> ${a.name} already has data in this icon, and loading a backup replaces it.` : 'It replaces what is there, and here it is still empty.'}</li>
+      <li>See if ${a.look} ${/ and |ticks/.test(a.look) ? 'are' : 'is'} there. ${a.note || ''}</li></ol><button class="btn ${done ? '' : 'main'} wide" data-over="${a.id}" data-k="ok-${a.id}">${done ? 'Not checked after all' : 'It is all there'}</button>`;
+    return `<details class="group over" ${(atApp ? a.id === atApp : a === next) ? 'open' : ''}><summary><img src="${a.icon}" alt="" width="34" height="34"><b>${a.name}</b><span class="${done ? 'yes' : ''}">${state}</span></summary><div class="in"><p><b>Where is your newest ${a.newest}?</b></p><div class="chips">${[['own', 'Its own icon'], ['week', 'Opened from Week'], ['no', 'I don’t use it']].map(([v, n]) => `<button data-from="${a.id}" data-v="${v}" data-k="from-${a.id}-${v}" aria-pressed="${from === v}">${n}</button>`).join('')}</div>${!from ? `<p class="sub">Not sure? Open both and see which one has the newest.${a.adds ? '' : ' If each has something the other misses, stop and ask Claude first.'}</p>` : from === 'no' ? '<p class="sub">Fine. Nothing to do.</p>' : steps}</div></details>`;
+  };
+  return `<h2>Bring your apps over</h2><p style="margin-top:8px"><b>You don’t have to.</b> Pianetino works on its own, and you can tick everything by hand.</p>
+  <p class="sub">With your apps in here, one icon opens everything, and workouts, cooked meals and Italian lessons tick themselves. Every icon on an iPhone keeps its own data, so each app starts empty here until you copy its data over, once.</p>
+  <h3>Your ticks in Pianetino</h3><p class="sub">This icon has ${many(days, 'day', 'days')} with ticks. They stay, there is nothing to do.</p>
+  <details class="group over"><summary><b>I ticked somewhere else too</b></summary><div class="in"><p class="sub">For example in Safari, or in Pianetino opened from Week. In that place go to Settings and tap <b>Export backup</b>. Then come back here, go to Settings and tap <b>Import backup</b>. It replaces the ${many(days, 'day', 'days')} here, so only do it if the other place has more.</p></div></details>
+  <h3>Your other apps, one at a time</h3><p class="sub">Bring one, check it, then do the next.</p>${A.map(one).join('')}
+  <h3>${all ? 'All checked. Last thing' : 'When everything is checked'}</h3><p class="sub">Open your apps only from here from then on. <b>Keep the old icons and the Week icon for two more weeks.</b> Deleting an icon also deletes the data in it. Workouts, meals and lessons since your start date tick themselves, and nothing you already ticked counts twice.</p>
+  <div class="acts"><button class="btn" data-hideover data-k="hideover">${over.hide ? 'Show it on Today' : 'Hide it from Today'}</button><button class="btn main" data-close>Close</button></div>`;
 }
 
 // ---------- Postcards ----------
@@ -239,7 +265,7 @@ function rewardSheet() {
 }
 function settingsSheet() {
   const what = { gym: 'A finished workout or run.', cook: 'A meal you marked as cooked. It counts for the day it was planned.', italian: 'A finished lesson, and the latest day you did reviews. Exercises are not seen yet.' }, word = { found: 'Connected', none: 'Not found', error: 'Could not be read' };
-  return `<h2>Settings</h2><h3>Things that tick themselves</h3><div class="rows">${Object.keys(what).map((k) => `<div class="row"><span class="grow"><b>${APP[k]}</b><small>${what[k]}</small></span><span class="when">${word[apps[k]] || 'Looking'}</span></div>`).join('')}</div><p class="sub">The apps are only found when this one is opened from the Week icon. You can always tick by hand.</p>
+  return `<h2>Settings</h2><h3>Things that tick themselves</h3><div class="rows">${Object.keys(what).map((k) => `<div class="row"><span class="grow"><b>${APP[k]}</b><small>${what[k]}</small></span><span class="when">${word[apps[k]] || 'Looking'}</span></div>`).join('')}</div><p class="sub">This works when their data is in this icon. You can always tick by hand.</p><div class="acts" style="margin-top:8px"><button class="btn" data-open="over" data-k="over">Bring your apps over</button></div>
   <h3>Start date</h3><div class="rows"><button class="row" data-open="begin" data-k="begin"><span class="grow"><b>${longDay(S.plan || S.start)}</b><small>${S.plan ? `In ${many(R.gap(today, S.plan), 'day', 'days')}. Until then it is practice.` : 'Your first day'}</small></span><span class="when">Change</span></button></div>
   <h3>Colours</h3><div class="looks">${LOOKS.map(([k, n]) => `<button class="swatch" data-look="${k}" data-setlook="${k}" data-k="look-${k}" aria-pressed="${S.look === k}">${n}</button>`).join('')}</div>
   <h3>Backup</h3><p class="sub">Everything is saved only on this phone. ${S.backed ? `Last backup: ${shortDay(S.backed)}.` : 'No backup yet.'}</p><div class="acts" style="margin-top:8px"><button class="btn" data-export data-k="export">Export backup</button><button class="btn" data-import data-k="import">Import backup</button></div><p class="sub" id="err" role="alert"></p>
@@ -263,7 +289,7 @@ function beginSays(d) {
 }
 const beginSheet = () => { const old = past(); return `<h2>Start date</h2><h3><label for="f-date">Your first real day</label></h3><input class="field" id="f-date" data-field="date" type="date" min="${R.add(today, -30)}" max="${R.add(today, 366)}" value="${esc(draft.date)}"><p class="sub" id="says" role="status">${beginSays(draft.date)}</p><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>${old ? `<h3>Put aside</h3><p class="sub">${many(Object.keys(old.days).length, 'day', 'days')} from before the last clean start, with ${num(R.purse(old))} points. Swapping puts aside what is in the app now, so you can always swap again.</p><div class="acts"><button class="btn" data-swap>Swap them</button></div>` : ''}`; };
 const importSheet = () => `<h2>Use this backup?</h2><p style="margin-top:10px">It has ${many(Object.keys(draft.data.days).length, 'day', 'days')}, level ${R.levelOf(R.goodDays(draft.data))} and ${num(R.purse(draft.data))} points.${S ? ' It replaces everything that is in the app now.' : ''}</p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Use it</button></div>`;
-const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Names'], card: [cardSheet, 'Postcard'], begin: [beginSheet, 'Start date'], restore: [importSheet, 'Backup'] };
+const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Names'], card: [cardSheet, 'Postcard'], over: [overSheet, 'Bring your apps over'], begin: [beginSheet, 'Start date'], restore: [importSheet, 'Backup'] };
 
 // ---------- Drawing ----------
 const TABS = [['today', 'Today', 'tray'], ['planet', 'Planet', 'globe'], ['home', 'Home jobs', 'home'], ['trophies', 'Trophies', 'cup'], ['shop', 'Shop', 'gift']];
@@ -323,9 +349,9 @@ function newDay() {
 async function look() {
   if (!S) return;
   let found; try { found = await Sources.load(); } catch { return; }
-  const news = JSON.stringify(apps) !== JSON.stringify(found.state); apps = found.state; const was = R.tally(S), did = R.applyFinds(S, found.finds, today);
-  if (!did.length) { if (news && sheet === 'settings') draw(); return; }
-  const won = [...new Set(did.map((x) => R.monthOf(x.date)))].flatMap((m) => (S.lists[m] ? R.award(S, m) : [])); const places = opened(was, R.tally(S)); save(); if (!sheet) draw();
+  const news = JSON.stringify(apps) !== JSON.stringify(found.state); apps = found.state; has = found.has; const was = R.tally(S), did = R.applyFinds(S, found.finds, today);
+  if (!did.length) { if (news && sheet === 'settings' || sheet === 'over') draw(); return; }
+  const won = [...new Set(did.map((x) => R.monthOf(x.date)))].flatMap((m) => (S.lists[m] ? R.award(S, m) : [])); const places = opened(was, R.tally(S)); save(); if (!sheet || sheet === 'over') draw();
   celebrate([...places, ...did.slice(-2).map(({ t, p }) => ({ grade: t.grade, icon: t.icon, title: t.name, note: `From ${APP[t.auto]}${p ? `, +${p} points` : ''}` })), ...won, ...G.grown(was, R.tally(S))]);
 }
 const fail = (text, field) => { $('#err').textContent = text; const f = field && $(`[data-field=${field}],[data-start=${field}]`); if (f) f.focus(); };
@@ -406,6 +432,8 @@ document.addEventListener('click', (e) => {
   pull(); // Another window may have saved something.
   if (e.target.hasAttribute && e.target.hasAttribute('data-veil')) return close();
   const box = e.target.closest('[data-place]'); if (box && !e.target.closest('button')) return greet(box, e);
+  const link = e.target.closest('a[data-app]');
+  if (link) { try { sessionStorage.setItem('from-pianetino', '1'); if ('guide' in link.dataset) sessionStorage.setItem(`${KEY}-guide`, link.dataset.app); } catch { /* Then there is no way-back link, and the guide opens closed. */ } return; }
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
   if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; seen = ''; peek = 0; } tab = D.tab; editing = false; draw(true); }
   else if (D.back) { back = +D.back; editing = false; draw(true); }
@@ -441,6 +469,9 @@ document.addEventListener('click', (e) => {
   else if (TRY && D.peek) { peek = +D.peek; where = ''; zoom = 'out'; draw(); }
   else if ('hello' in D) { const box = $('#screen [data-place]'), r = box.getBoundingClientRect(), all = folk(box); if (all.length) talk(box, all[Math.floor(Math.random() * all.length)]); if (r.top < 0) $('#screen').scrollTo({ top: 0 }); }
   else if (D.card) { if (!S.card || D.card > S.card) { S.card = D.card; save(); } if (sheet === 'card') { draft.m = D.card; draw(); } else open('card', { m: D.card }); }
+  else if (D.from) { atApp = D.v === 'no' ? '' : D.from; over.from[D.from] = D.v; if (D.v === 'no') delete over.ok[D.from]; saveOver(); draw(); }
+  else if (D.over) { if (over.ok[D.over]) delete over.ok[D.over]; else over.ok[D.over] = 1; atApp = over.ok[D.over] ? '' : D.over; saveOver(); draw(); }
+  else if ('hideover' in D) { over.hide = !over.hide; saveOver(); close(); }
   else if ('swap' in D) { const old = past(); if (old && setAside()) { S = old; delete S.plan; where = ''; tab = 'today'; back = 0; sheet = draft = null; newDay(); save(); draw(true); look(); } }
   else if (D.open) open(D.open, { date: S.plan || S.start, limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet, world: S.world || '', world2: S.world2 || '' });
   else if (D.setlook) { S.look = D.setlook; save(); draw(); }
@@ -483,10 +514,12 @@ document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-ho
 // ---------- Opening, coming back, other windows ----------
 const wake = () => { if (document.visibilityState !== 'visible') return; const before = raw; pull(); if ((newDay() || raw !== before) && !sheet) draw(); look(); };
 document.addEventListener('visibilitychange', wake);
-addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+addEventListener('pageshow', (e) => { try { sessionStorage.removeItem('from-pianetino'); } catch { /* Nothing to clear. */ } if (e.persisted) wake(); });
 addEventListener('storage', () => { const before = raw; pull(); if (raw !== before && !sheet) draw(); });
 setInterval(() => { pull(); if (newDay() && !sheet) draw(true); }, 60000);
 newDay(); draw(); look();
+// Back from an app that was opened in the guide: go on where it was.
+try { const at = sessionStorage.getItem(`${KEY}-guide`); if (S && at) { atApp = at; sessionStorage.removeItem(`${KEY}-guide`); open('over'); } } catch { /* Then not. */ }
 // A new version waits until this page has all its files, then takes over in one go.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const sw = navigator.serviceWorker, had = !!sw.controller, go = (w) => w && w.postMessage('go');

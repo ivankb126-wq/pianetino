@@ -16,7 +16,7 @@
         const list = wants.filter((w) => db.objectStoreNames.contains(w.store));
         if (!list.length) { db.close(); return done(out); }
         const tx = db.transaction([...new Set(list.map((w) => w.store))], 'readonly');
-        for (const w of list) { const s = tx.objectStore(w.store), q = w.key ? s.get(w.key) : s.getAll(); q.onsuccess = () => { out[w.as] = q.result; }; }
+        for (const w of list) { const s = tx.objectStore(w.store), q = w.count ? s.count() : w.key ? s.get(w.key) : s.getAll(); q.onsuccess = () => { out[w.as] = q.result; }; }
         tx.oncomplete = () => { db.close(); done(out); };
         tx.onerror = tx.onabort = () => { db.close(); fail(true); };
       };
@@ -42,12 +42,15 @@
     return out;
   }
   async function load() {
-    const [gym, food] = await Promise.all([
+    const [gym, food, trophy] = await Promise.all([
       read('rep-coach', [{ store: 'kv', key: 'runs', as: 'runs' }, { store: 'sessions', as: 'sessions' }]),
       read('pantry-planner', [{ store: 'kv', key: 'data', as: 'data' }]),
+      read('trophy-room', [{ store: 'records', count: true, as: 'count' }]),
     ]);
     const italian = local('binario'), word = (x) => (x.found ? 'found' : x.error ? 'error' : 'none');
-    return { finds: finds({ gym, food, italian, week: local('week-app-1') }), state: { gym: word(gym), cook: word(food), italian: italian ? 'found' : 'none' } };
+    // An app that was only opened has saved a setting or two. That is not data yet.
+    const plan = food.data || {}, has = { rep: list(gym.sessions).length + list(gym.runs).length > 0, pantry: !!(plan.plan || (plan.settings && plan.settings.onboarded)), binario: !!italian && Object.keys(italian.done || {}).length > 0, trophy: (trophy.count || 0) > 3 };
+    return { has, finds: finds({ gym, food, italian, week: local('week-app-1') }), state: { gym: word(gym), cook: word(food), italian: italian ? 'found' : 'none' } };
   }
   root.Sources = { load, finds };
 })(globalThis);
