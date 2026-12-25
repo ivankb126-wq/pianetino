@@ -27,12 +27,12 @@
   // ---------- Starting ----------
   const T = (id, name, icon, grade, kind, more) => ({ id, name, icon, grade, kind, ...more });
   const firstTasks = () => [
-    T('am', 'Morning teeth', 'tooth', 'bronze', 'daily', { part: 0, mini: 'Two minutes', feed: 'daisy' }),
+    T('am', 'Morning teeth', 'tooth', 'bronze', 'daily', { part: 0, mini: 'Just the brush', hint: 'Brush, flosser', feed: 'daisy' }),
     T('water', 'Water', 'drop', 'bronze', 'daily', { part: 1, count: 6, unit: 'glasses', feed: 'lake' }),
     T('kitchen', 'Kitchen reset', 'pan', 'silver', 'daily', { part: 1, mini: 'Just the sink', hint: '10 min', feed: 'veg' }),
     T('italian', 'Italian', 'chat', 'silver', 'daily', { part: 1, hint: '20 min', feed: 'piazza', auto: 'italian' }),
     T('read', 'Read 10 pages', 'book', 'silver', 'daily', { part: 2, feed: 'tree' }),
-    T('pm', 'Evening teeth', 'moon', 'bronze', 'daily', { part: 2, mini: 'Two minutes', feed: 'star' }),
+    T('pm', 'Evening teeth', 'moon', 'bronze', 'daily', { part: 2, mini: 'Just the brush', hint: 'Brush, flosser', feed: 'star' }),
     T('bed', 'In bed by 00:30', 'bed', 'silver', 'daily', { part: 2, feed: 'lamp' }),
     T('vacuum', 'Vacuum the floors', 'vacuum', 'silver', 'job', { every: 7, mins: 20 }),
     T('laundry', 'A load of laundry', 'shirt', 'silver', 'job', { every: 7, mins: 15 }),

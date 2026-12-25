@@ -36,6 +36,7 @@ const viewDay = () => R.add(today, -back);
 const shortDay = (d) => `${+d.slice(8)} ${R.monthName(d).slice(0, 3)}`;
 const soon = (d) => { const n = R.gap(today, d); return n < -6 ? `ready since ${shortDay(d)}` : n < 0 ? `ready since ${R.DAYS[R.wd(d)]}` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? R.DAYS[R.wd(d)] : shortDay(d); };
 const rhythm = (n) => ({ 1: 'every day', 7: 'every week', 14: 'every 2 weeks', 30: 'every month', 60: 'every 2 months' }[n] || `every ${n} days`);
+const LOOKS = [['felt', 'Green felt'], ['velvet', 'Velvet'], ['sea', 'Deep sea'], ['coffee', 'Coffee'], ['night', 'Night'], ['day', 'Daylight'], ['blossom', 'Blossom']];
 const APP = { gym: 'Rep Coach', cook: 'Pantry Planner', italian: 'Binario' };
 const pop = (id) => popped && popped.id === id;
 const plus = (id) => (pop(id) && popped.p ? `<span class="float">+${popped.p}</span>` : '');
@@ -170,9 +171,10 @@ function rewardSheet() {
 function settingsSheet() {
   const what = { gym: 'A finished workout or run.', cook: 'A meal you marked as cooked. It counts for the day it was planned.', italian: 'A finished lesson, and the latest day you did reviews. Exercises are not seen yet.' }, word = { found: 'Connected', none: 'Not found', error: 'Could not be read' };
   return `<h2>Settings</h2><h3>Things that tick themselves</h3><div class="rows">${Object.keys(what).map((k) => `<div class="row"><span class="grow"><b>${APP[k]}</b><small>${what[k]}</small></span><span class="when">${word[apps[k]] || 'Looking'}</span></div>`).join('')}</div><p class="sub">The apps are only found when this one is opened from the Week icon. You can always tick by hand.</p>
-  <h3>Colours</h3><div class="acts" style="margin-top:0">${[['felt', 'Green felt'], ['velvet', 'Velvet'], ['day', 'Daylight']].map(([k, n]) => `<button class="swatch" data-look="${k}" data-setlook="${k}" data-k="look-${k}" aria-pressed="${S.look === k}">${n}</button>`).join('')}</div>
+  <h3>Colours</h3><div class="looks">${LOOKS.map(([k, n]) => `<button class="swatch" data-look="${k}" data-setlook="${k}" data-k="look-${k}" aria-pressed="${S.look === k}">${n}</button>`).join('')}</div>
   <h3>Backup</h3><p class="sub">Everything is saved only on this phone. ${S.backed ? `Last backup: ${shortDay(S.backed)}.` : 'No backup yet.'}</p><div class="acts" style="margin-top:8px"><button class="btn" data-export data-k="export">Export backup</button><button class="btn" data-import data-k="import">Import backup</button></div><p class="sub" id="err" role="alert"></p>
   <h3>Good to know</h3><p class="sub">The day ends at 4:00 at night. A good day is ${R.need(R.dailies(S).length)} of your ${R.dailies(S).length} daily tasks. For a reminder, set a repeating alarm on the iPhone: this app cannot send any.</p>
+  <h3>Privacy</h3><p class="sub">What you tick stays on this phone. There is no account, no tracking and no ads, and the app sends your data nowhere. A backup goes only where you save it. The page itself comes from GitHub, which sees your internet address like any website does.</p>
   ${TRY ? '<h3>Only while trying it out</h3><div class="acts" style="margin-top:0"><button class="btn" data-tomorrow>Jump to tomorrow</button><button class="btn" data-reset>Start over</button></div>' : ''}<div class="acts"><button class="btn main" data-close>Close</button></div>`;
 }
 const limitSheet = () => `<h2>Money limit</h2><h3><label for="f-limit">Euros a month for rewards</label></h3><input class="field" id="f-limit" data-field="limit" type="number" inputmode="numeric" min="0" value="${esc(draft.limit)}"><p class="sub">It counts from this month on. The app never pays for anything, it only tells you when a reward fits.</p><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
@@ -187,7 +189,7 @@ const VIEWS = { today: todayView, planet: planetView, home: homeView, trophies: 
 const byKey = (k) => k && document.querySelector(`[data-k="${CSS.escape(k)}"]`);
 function draw(top) {
   const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null, old = $('.sheet'), y = old ? old.scrollTop : 0;
-  document.documentElement.dataset.look = S ? S.look : 'felt';
+  document.documentElement.dataset.look = S && LOOKS.some(([k]) => k === S.look) ? S.look : 'felt';
   $('#screen').innerHTML = S ? VIEWS[tab]() : startView();
   $('#tabs').hidden = !S;
   $('#tabs').innerHTML = TABS.map(([k, n, i]) => `<button data-tab="${k}" data-k="tab-${k}" ${k === tab ? 'aria-current="page"' : ''}>${svg(i)}${n}</button>`).join('');

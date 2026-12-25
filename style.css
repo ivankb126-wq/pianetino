@@ -1,7 +1,11 @@
 /* A coin tray: empty slots pressed into cloth, and coins that drop into them. */
 [data-look=felt]{--desk:#082019;--bg:#0f3b30;--panel:#17493c;--hole:#0a2a22;--ink:#f3f7ee;--soft:#b0cabd;--line:#2a6553;--act:#f2c64e;--actink:#20250c;--dim:#7fa392;color-scheme:dark}
 [data-look=velvet]{--desk:#1b0716;--bg:#3a1230;--panel:#4c1c40;--hole:#260a1f;--ink:#fdf2f8;--soft:#d9b4cb;--line:#6b345f;--act:#ffc9a3;--actink:#36101f;--dim:#b184a2;color-scheme:dark}
-[data-look=day]{--desk:#b9ccd5;--bg:#dde8ed;--panel:#f6fafc;--hole:#c5d4db;--ink:#12303b;--soft:#48626d;--line:#b7cad3;--act:#12303b;--actink:#ffffff;--dim:#5f7a85;color-scheme:light}
+[data-look=day]{--desk:#b9ccd5;--bg:#dde8ed;--panel:#f6fafc;--hole:#c5d4db;--ink:#12303b;--soft:#415a65;--line:#b7cad3;--act:#12303b;--actink:#ffffff;--dim:#56707b;color-scheme:light}
+[data-look=sea]{--desk:#061622;--bg:#0f2f4a;--panel:#173f60;--hole:#0a2236;--ink:#f0f7fc;--soft:#a9c6db;--line:#2a5a80;--act:#ffd08a;--actink:#2b1d05;--dim:#7d9fba;color-scheme:dark}
+[data-look=coffee]{--desk:#140c07;--bg:#2e1d13;--panel:#40291c;--hole:#1f130c;--ink:#fbf3ea;--soft:#d6bda8;--line:#5e4030;--act:#f0b27a;--actink:#2a1707;--dim:#ab8f7b;color-scheme:dark}
+[data-look=night]{--desk:#000000;--bg:#0c0d10;--panel:#1b1d22;--hole:#050608;--ink:#f4f5f7;--soft:#b3b8c2;--line:#30343c;--act:#8fd3ff;--actink:#06202e;--dim:#868c98;color-scheme:dark}
+[data-look=blossom]{--desk:#e6c5cf;--bg:#f9e6eb;--panel:#fff7f9;--hole:#efcfd8;--ink:#47172a;--soft:#7d4a5c;--line:#e6bdc9;--act:#a32f5b;--actink:#ffffff;--dim:#8f5f70;color-scheme:light}
 .bronze{--m1:#f0b486;--m2:#c47a45;--m3:#8a4d25;--mi:#5a2c10}
 .silver{--m1:#ffffff;--m2:#c3ccd4;--m3:#84919c;--mi:#414d57}
 .gold{--m1:#fff0ae;--m2:#efbf3f;--m3:#ab7a12;--mi:#694600}
@@ -173,3 +177,4 @@ button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touc
 .fall{animation:fall 12s linear infinite}@keyframes fall{to{transform:translate(14px,390px)}}
 .shoot{animation:shoot 9s linear infinite}@keyframes shoot{0%,88%{transform:translate(0,0);opacity:0}90%{opacity:1}97%,100%{transform:translate(-60px,24px);opacity:0}}
 @media (max-width:345px){.slots.c4{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
