@@ -4,6 +4,7 @@ A daily app for one person: tick everyday things, earn coins and trophies, buy r
 Plain files, no build step and no server. Everything is saved on the phone (localStorage key `pianetino`).
 
 - `rules.js` days, points, trophies, home jobs, money limit, backup check
+- `worlds.js` draws the places of the story (inside, village, space, ocean) and says when they open and grow
 - `planet.js` draws the planet and the creature from what the rules counted
 - `sources.js` reads Rep Coach, Pantry Planner, Binario and Week. It never writes to them.
 - `ideas.js` suggested tasks and rewards, `icons.js` pictures, `app.js` screens

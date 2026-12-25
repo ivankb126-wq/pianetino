@@ -153,9 +153,9 @@
   /** What is new after a tick, in words. */
   function grown(was, now) {
     const out = [];
-    for (const [k, name, icon] of THINGS) if (R.stage(now[k]) > R.stage(was[k])) out.push({ planet: true, icon, grade: 'gold', title: R.stage(was[k]) ? `${name} grew` : `New: ${name.toLowerCase()}` });
+    for (const [k, name, icon] of THINGS) if (R.stage(now[k]) > R.stage(was[k])) out.push({ planet: true, icon, grade: 'gold', title: R.stage(was[k]) ? `${name} grew` : `New: ${name.toLowerCase()}`, ...(R.stage(was[k]) || k === 'wild' ? {} : { note: 'Outside, and a new room inside' }) });
     const l = R.levelOf(now.good); if (l > R.levelOf(was.good)) out.push({ planet: true, icon: 'globe', grade: 'gold', title: `Level ${l}: ${levelNew(l).toLowerCase()}` });
-    if (now.lamp > was.lamp && now.lamp % 5 === 1) out.push({ planet: true, icon: 'bed', grade: 'gold', title: 'New: a lantern' });
+    if (now.lamp > was.lamp && now.lamp % 5 === 1) out.push({ planet: true, icon: 'bed', grade: 'gold', title: 'New: a lantern', ...(was.lamp ? {} : { note: 'Outside, and a new room inside' }) });
     return out;
   }
   root.Planet = { THINGS, DECOR, DECOR_AT, DECOR_NAME, DRAW, SAYS, mood, globe, grown, levelNew };

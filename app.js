@@ -1,5 +1,5 @@
 'use strict';
-const R = window.Rules, G = window.Planet, I = window.Icons;
+const R = window.Rules, G = window.Planet, W = window.Worlds, I = window.Icons;
 const $ = (q) => document.querySelector(q);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -35,7 +35,7 @@ pull();
 function keepCopy() { if (S && raw && get(`${KEY}-copied`) !== today && put(`${KEY}-copy`, raw)) put(`${KEY}-copied`, today); }
 
 // ---------- State of the screen ----------
-let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, seen = '', apps = {}, start = null, held = false, holdTimer;
+let tab = 'today', back = 0, editing = false, sheet = null, draft = null, popped = null, queue = [], timer, opener = null, spin = 0, ideas = false, few = null, seen = '', where = '', zoom = '', peek = 0, apps = {}, start = null, held = false, holdTimer;
 const viewDay = () => R.add(today, -back);
 const shortDay = (d) => `${+d.slice(8)} ${R.monthName(d).slice(0, 3)}`;
 const soon = (d) => { const n = R.gap(today, d); return n < -6 ? `ready since ${shortDay(d)}` : n < 0 ? `ready since ${R.DAYS[R.wd(d)]}` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? R.DAYS[R.wd(d)] : shortDay(d); };
@@ -88,10 +88,23 @@ function todayView() {
 }
 
 // ---------- Planet ----------
+/** The story: inside the planet, the village on it, the planet, space, and a new planet. Each one opens with good days. */
 function planetView() {
-  const n = R.tally(S), l = R.levelOf(n.good), next = R.LEVELS[l], row = (c, name, small, when, a = '') => `<${a ? 'button' : 'div'} class="row" ${a}><span style="--s:44px">${c}</span><span class="grow"><b>${name}</b><small>${small}</small></span>${when ? `<span class="when">${when}</span>` : ''}</${a ? 'button' : 'div'}>`;
-  return `<div class="head"><h1>Your planet</h1><button class="btn" data-open="pet" data-k="pet">Name: ${esc(S.pet)}</button></div>
-  <div class="globe" id="globe">${G.globe(S, today, { spin })}</div>
+  const from = peek ? sample(peek) : S, n = R.tally(from), id = where || W.newest(n.good), p = W.place(id), way = zoom; zoom = '';
+  const top = `<div class="head"><h1>${id === 'planet' || W.isOpen(p, n.good) ? p.title : p.name}</h1><button class="btn" data-open="pet" data-k="pet">Name: ${esc(S.pet)}</button></div>
+  <div class="seg places" role="group" aria-label="Places">${W.PLACES.map((x) => { const on = W.isOpen(x, n.good); return `<button data-where="${x.id}" data-k="where-${x.id}" aria-pressed="${x.id === id}" ${on ? '' : `aria-label="${x.name}, not open yet"`}>${on ? '' : svg('lock')}${x.id === 'town' && n.good >= x.marks[3] ? 'Town' : x.name}</button>`; }).join('')}</div>`;
+  const tryOut = TRY ? `<p class="sub center" style="margin-top:14px">Only while trying it out: look ahead</p><div class="chips peek">${[[0, 'Today'], [14, '2 weeks'], [60, '2 months'], [150, '5 months'], [270, '9 months'], [420, '14 months']].map(([d, t]) => `<button data-peek="${d}" data-k="peek-${d}" aria-pressed="${peek === d}">${t}</button>`).join('')}</div>` : '';
+  if (id === 'planet') return top + tryOut + globeView(from, n, way);
+  if (!W.isOpen(p, n.good)) return `${top}${tryOut}<div class="picture shut ${way}">${W.draw(id, { ...n, good: 0 })}<div class="soon"><span style="--s:64px">${coin('gold', 'lock', false)}</span><b>Opens in ${many(p.marks[0] - n.good, 'good day', 'good days')}</b><p>${p.tease}</p></div></div>`;
+  const a = Math.floor(W.ageOf(p, n.good)), next = p.marks[a + 1], makes = W.KEYS.map((k) => [k, W.row(id, k[0], n)]);
+  return `${top}${tryOut}<div class="picture ${way}">${W.draw(id, n)}</div>
+  <p class="level">${p.ages[a]}</p><p class="sub center">${next ? `${p.ages[a + 1]} in ${many(next - n.good, 'good day', 'good days')}.` : 'This place is complete.'}</p>
+  <h2>What makes it grow</h2><div class="rows">${makes.map(([[k, name, icon], r]) => `<button class="row" data-hop="${k}" data-k="hop-${k}"><span style="--s:44px">${coin('gold', icon, r.have > 0)}</span><span class="grow"><b>${p.makes[k]}</b><small>From ${k === 'wild' ? 'tasks you add yourself' : k === 'bed' ? 'being in bed on time' : name === 'Italian' ? name : name.toLowerCase()}</small><span class="pips">${Array.from({ length: 6 }, (_, i) => `<i class="${i < Math.ceil(r.have / r.all * 6) ? 'on' : ''}"></i>`).join('')}</span></span><span class="when">${r.done ? 'All here' : r.wait ? 'Later' : `${r.to} to go`}</span></button>`).join('')}</div>
+  <p class="note">Tap a row to see where it is. ${makes.some(([, r]) => r.wait) ? 'Later means it comes with more good days. ' : ''}Nothing here ever shrinks, breaks or gets sad.${id === 'ocean' ? ' The green dot in the sky is home.' : ''}</p>`;
+}
+function globeView(S, n, way) {
+  const l = R.levelOf(n.good), next = R.LEVELS[l], row = (c, name, small, when, a = '') => `<${a ? 'button' : 'div'} class="row" ${a}><span style="--s:44px">${c}</span><span class="grow"><b>${name}</b><small>${small}</small></span>${when ? `<span class="when">${when}</span>` : ''}</${a ? 'button' : 'div'}>`;
+  return `<div class="globe ${way}" id="globe">${G.globe(S, today, { spin })}</div>
   <p class="level">Level ${l}</p><p class="sub center">${next !== undefined ? `${G.levelNew(l + 1)} in ${many(next - n.good, 'good day', 'good days')}. ` : 'The highest level. '}Drag to turn it.</p>
   <h2>What makes it grow</h2><div class="rows">${G.THINGS.map(([k, name, icon, by]) => { const s = R.stage(n[k]), to = R.STEPS[s]; return `<button class="row" data-turn="${k}" data-k="turn-${k}"><span style="--s:44px">${coin('gold', icon, s > 0)}</span><span class="grow"><b>${name}</b><small>From ${by}</small><span class="pips">${R.STEPS.map((_, i) => `<i class="${i < s ? 'on' : ''}"></i>`).join('')}</span></span><span class="when">${to ? `${to - n[k]} to go` : 'Full size'}</span></button>`; }).join('')}
   ${row(coin('bronze', 'tooth', n.daisy > 0), 'Daisies and stars', 'One for each morning and each evening brush')}${row(coin('silver', 'bed', n.lamp > 0), 'Lanterns', 'One for every five nights in bed on time')}${row(coin('platinum', 'cup', n.moons > 0), 'Moons', 'One for each platinum', String(n.moons))}${n.backs ? row(coin('bronze', 'leaf', true), 'Mushrooms', 'They grow while you are away', String(n.backs)) : ''}</div>
@@ -160,16 +173,18 @@ function startView() {
   <p class="sub">You can change, add and remove everything later.</p><p class="sub" id="err" role="alert"></p>
   <button class="btn main wide" style="margin-top:14px" data-begin>Start</button><div class="foot"><button class="link" data-import>I have a backup</button>${TRY ? '<button class="link" data-sample style="margin-left:18px">Look around with sample data</button>' : ''}</div>`;
 }
-/** Three made-up weeks up to yesterday, for looking around. */
-function sample() {
-  const s = R.create(R.add(today, -21)), miss = [4, 9, 15];
-  for (let i = 0; i < 21; i++) {
-    const d = R.add(s.start, i); R.ensureMonth(s, d); if (miss.includes(i)) continue;
+/** Made-up days up to yesterday, for looking around: three weeks, or as many as asked. */
+const samples = {};
+function sample(days = 21) {
+  if (days !== 21 && samples[days]) return samples[days];
+  const s = R.create(R.add(today, -days));
+  for (let i = 0; i < days; i++) {
+    const d = R.add(s.start, i); R.ensureMonth(s, d); if (i % 6 === 4) continue;
     ['am', 'water', 'kitchen', 'italian', 'read', 'pm', 'bed'].forEach((id, k) => { if ((i * 3 + k * 5) % 7 > 1 || i % 6 === 0) R.tick(s, id, d, { fill: true }); });
     if (i % 3 === 0) R.tick(s, 'gym', d); if (i % 2) R.tick(s, 'cook', d);
     const j = R.pick(s, d); if (j && i % 5) R.tick(s, j.id, d); R.award(s, R.monthOf(d));
   }
-  R.ensureMonth(s, today); return s;
+  R.ensureMonth(s, today); if (days !== 21) samples[days] = s; return s;
 }
 
 // ---------- Sheets ----------
@@ -234,15 +249,18 @@ function open(name, d) { opener = document.activeElement && document.activeEleme
 function close() { sheet = draft = null; draw(); const b = byKey(opener); if (b) b.focus({ preventScroll: true }); }
 function banner() {
   clearTimeout(timer); const t = queue.shift();
-  $('#banner').innerHTML = t ? `<div class="trophy">${coin(t.grade, t.icon, true)}<span><small>${t.planet ? 'On your planet' : t.note || `Trophy earned, +${R.POINTS[t.grade]} points`}</small><b>${esc(t.title)}</b></span></div>` : '';
+  $('#banner').innerHTML = t ? `<div class="trophy">${coin(t.grade, t.icon, true)}<span><small>${t.note || (t.planet ? 'On your planet' : `Trophy earned, +${R.POINTS[t.grade]} points`)}</small><b>${esc(t.title)}</b></span></div>` : '';
   if (t) timer = setTimeout(banner, 2600);
 }
+/** News from the places. A newly opened one is shown first on the Planet screen. */
+function opened(was, is) { const news = W.news(was, is); if (news.some((x) => x.opens)) where = ''; return news; }
 function celebrate(list) { if (!list.length) return; const idle = !$('#banner').innerHTML; queue.push(...list); queue.length = Math.min(queue.length, 5); if (idle) banner(); }
 /** After every change: trophies, saving, drawing, and saying what is new. */
 function changed(d, { untick = false, was = R.tally(S), first = [] } = {}) {
   const won = R.award(S, R.monthOf(d), untick), is = R.tally(S), at = (n) => Math.min(R.MAX_SLOTS, R.SLOTS + Math.floor(n / R.PER_SLOT));
   const room = at(is.good) > at(was.good) ? [{ grade: 'gold', icon: 'plus', note: `${is.good} good days`, title: 'Room for one more daily task' }] : [];
-  save(); draw(); celebrate([...first, ...won, ...room, ...G.grown(was, is)]);
+  const places = opened(was, is);
+  save(); draw(); celebrate([...first, ...places, ...won, ...room, ...G.grown(was, is)]);
 }
 
 // ---------- Actions ----------
@@ -265,8 +283,8 @@ async function look() {
   let found; try { found = await Sources.load(); } catch { return; }
   const news = JSON.stringify(apps) !== JSON.stringify(found.state); apps = found.state; const was = R.tally(S), did = R.applyFinds(S, found.finds, today);
   if (!did.length) { if (news && sheet === 'settings') draw(); return; }
-  const won = [...new Set(did.map((x) => R.monthOf(x.date)))].flatMap((m) => (S.lists[m] ? R.award(S, m) : [])); save(); if (!sheet) draw();
-  celebrate([...did.slice(-2).map(({ t, p }) => ({ grade: t.grade, icon: t.icon, title: t.name, note: `From ${APP[t.auto]}${p ? `, +${p} points` : ''}` })), ...won, ...G.grown(was, R.tally(S))]);
+  const won = [...new Set(did.map((x) => R.monthOf(x.date)))].flatMap((m) => (S.lists[m] ? R.award(S, m) : [])); const places = opened(was, R.tally(S)); save(); if (!sheet) draw();
+  celebrate([...places, ...did.slice(-2).map(({ t, p }) => ({ grade: t.grade, icon: t.icon, title: t.name, note: `From ${APP[t.auto]}${p ? `, +${p} points` : ''}` })), ...won, ...G.grown(was, R.tally(S))]);
 }
 const fail = (text, field) => { $('#err').textContent = text; const f = field && $(`[data-field=${field}],[data-start=${field}]`); if (f) f.focus(); };
 function saveSheet() {
@@ -317,7 +335,7 @@ document.addEventListener('click', (e) => {
   pull(); // Another window may have saved something.
   if (e.target.hasAttribute && e.target.hasAttribute('data-veil')) return close();
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; seen = ''; } tab = D.tab; editing = false; draw(true); }
+  if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; seen = ''; peek = 0; } tab = D.tab; editing = false; draw(true); }
   else if (D.back) { back = +D.back; editing = false; draw(true); }
   else if (D.tick) tick(D.tick, viewDay());
   else if (D.less) tick(D.less, viewDay(), { less: true });
@@ -342,10 +360,13 @@ document.addEventListener('click', (e) => {
   else if ('did' in D) { const id = draft.id; sheet = draft = null; tick(id, today); }
   else if (D.reward) open('reward', D.reward === 'new' ? { name: '', eur: 10, pts: 1000 } : ((r) => ({ ...copy(r), own: r.pts !== Math.round(r.eur * 100) }))(S.rewards.find((r) => r.id === D.reward)));
   else if (D.buy) open('buy', { id: D.buy });
-  else if (D.decor) { const [id, name, pts] = G.DECOR.find((x) => x[0] === D.decor); if (R.purse(S) >= pts) { S.bought.push({ id: `b${Date.now().toString(36)}`, name, eur: 0, pts, date: today, decor: id }); save(); tab = 'planet'; spin = G.DECOR_AT[id] && !['balloon', 'rocket'].includes(id) ? 14 - G.DECOR_AT[id] : 0; draw(true); } }
+  else if (D.decor) { const [id, name, pts] = G.DECOR.find((x) => x[0] === D.decor); if (R.purse(S) >= pts) { S.bought.push({ id: `b${Date.now().toString(36)}`, name, eur: 0, pts, date: today, decor: id }); save(); tab = where = 'planet'; peek = 0; spin = G.DECOR_AT[id] && !['balloon', 'rocket'].includes(id) ? 14 - G.DECOR_AT[id] : 0; draw(true); } }
   else if (D.return) open('giveback', { id: D.return });
   else if (D.hand) { const k = `${D.m}:${D.hand}`, on = !!S.hand[k]; if (on) delete S.hand[k]; else S.hand[k] = 1; changed(D.m === R.monthOf(today) ? today : R.add(today, -1), { untick: on }); }
   else if (D.turn) { $('#screen').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); turn(16 - G.THINGS.find((t) => t[0] === D.turn)[4], true); }
+  else if (D.where) { const at = (x) => W.PLACES.findIndex((p) => p.id === x), old = where || W.newest(R.tally(peek ? sample(peek) : S).good); zoom = at(D.where) > at(old) ? 'out' : at(D.where) < at(old) ? 'in' : ''; where = D.where; spin = 0; draw(); }
+  else if (D.hop) { $('#screen').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); const its = [...document.querySelectorAll(`.picture .it[data-k="${D.hop}"]`)]; its.filter((g) => !g.classList.contains('fade') && !its.some((o) => o !== g && o.contains(g))).forEach((g) => { g.classList.remove('hop'); g.getBoundingClientRect(); g.classList.add('hop'); }); }
+  else if (TRY && D.peek) { peek = +D.peek; where = ''; zoom = 'out'; draw(); }
   else if (D.open) open(D.open, { limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet });
   else if (D.setlook) { S.look = D.setlook; save(); draw(); }
   else if (D.set) { draft[D.set] = D.v; draw(); }
