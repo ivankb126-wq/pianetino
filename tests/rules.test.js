@@ -212,3 +212,12 @@ test('start date today, earlier, or the same', () => {
   assert.equal(R.setStart(S, '2027-01-06', '2027-01-06'), 'clean'); assert.equal(R.goodDays(S), 1, 'today is kept'); assert.deepEqual(Object.keys(S.days), ['2027-01-06']);
   R.setStart(S, '2027-02-01', '2027-01-06'); assert.equal(R.setStart(S, '2027-01-06', '2027-01-06'), 'same'); assert.ok(!S.plan); assert.equal(R.goodDays(S), 1);
 });
+
+test('a postcard shows a month as it was, and later days do not change it', () => {
+  const S = make('2027-01-01'); assert.deepEqual(R.cards(S, '2027-01-20'), []);
+  for (let i = 0; i < 40; i++) day(S, R.add('2027-01-01', i));
+  assert.deepEqual(R.cards(S, '2027-01-31'), []); assert.deepEqual(R.cards(S, '2027-02-09'), ['2027-01']);
+  const c = R.card(S, '2027-01'); assert.deepEqual([c.good, c.n.good, c.done, c.n.lake, c.top.times], [31, 31, 124, 31, 31]);
+  assert.ok(c.trophies > 0); for (let i = 40; i < 70; i++) day(S, R.add('2027-01-01', i)); assert.deepEqual(R.card(S, '2027-01'), c);
+  assert.equal(R.card(S, '2027-02').n.good, 59); S.card = '2027-01'; S.world = 'Quassù'; const back = R.clean(JSON.parse(JSON.stringify(S))); assert.deepEqual([back.card, back.world, back.world2], ['2027-01', 'Quassù', undefined]);
+});

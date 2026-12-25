@@ -254,6 +254,17 @@
   const stage = (n) => STEPS.filter((x) => n >= x).length;
   const levelOf = (n) => LEVELS.filter((x) => n >= x).length;
 
+  // ---------- Postcards ----------
+  /** Months that are over and had something ticked in them. */
+  const cards = (S, today) => [...new Set(Object.keys(S.days).filter((d) => monthOf(d) < monthOf(today) && Object.values(S.days[d].done).some((e) => e.ok)).map(monthOf))].sort();
+  /** How things stood at the end of a month, and what was done in it. Worked out from the days, so nothing extra is saved. */
+  function card(S, m) {
+    const upTo = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.slice(0, 7) <= m)), ds = inMonth(S, m), sum = {};
+    let done = 0, jobs = 0; for (const d of ds) for (const [id, e] of Object.entries(S.days[d].done)) if (e.ok) { done++; if (e.k === 'job') jobs++; else sum[id] = (sum[id] || 0) + 1; }
+    const top = Object.entries(sum).sort((a, b) => b[1] - a[1])[0];
+    return { m, n: tally({ ...S, days: upTo(S.days), won: upTo(S.won), backs: S.backs.filter((d) => monthOf(d) <= m) }), good: ds.filter((d) => S.days[d].good).length, done, jobs, trophies: Object.keys(S.won).filter((k) => k.startsWith(`${m}:`)).length, top: top ? { id: top[0], times: top[1] } : null };
+  }
+
   // ---------- The start date ----------
   /** Makes `date` the first day. Tasks, rewards, name and colours stay; ticks, points, trophies and purchases from before it go. */
   function restart(S, date) {
@@ -262,7 +273,7 @@
     S.tasks.filter((t) => t.kind === 'job' && !t.gone && !t.last).sort((a, b) => (a.first || '').localeCompare(b.first || '')).forEach((t, i) => { const d = add(date, i); if (!(t.first > d)) t.first = d; });
     const from = (o, day = (k) => k) => Object.fromEntries(Object.entries(o).filter(([k]) => day(k) >= date)), limit = limitAt(S, S.firstMonth > monthOf(date) ? S.firstMonth : monthOf(date));
     Object.assign(S, { start: date, firstMonth: firstFor(date), days: from(S.days), later: from(S.later), seen: from(S.seen, (k) => k.split(':').pop()), won: {}, lists: {}, hand: {}, bought: [], backs: [], nightOff: '' });
-    S.limits = { [S.firstMonth]: limit }; delete S.plan;
+    S.limits = { [S.firstMonth]: limit }; delete S.plan; delete S.card;
   }
   /** What a chosen start date does: later (the clean start waits for that day), back (only opens earlier days), clean (starts over now), or same. */
   const startKind = (S, date, today) => (date > today ? 'later' : date === S.start ? 'same' : date < S.start ? 'back' : 'clean');
@@ -317,9 +328,9 @@
     for (const [k, n] of Object.entries(obj(o.seen))) if (n) S.seen[k] = 1;
     for (const [m, l] of Object.entries(obj(o.lists))) if (isMonth(m)) S.lists[m] = arr(l).filter((t) => t && /^[\w-]+$/.test(t.id)).map((t) => ({ id: t.id, title: text(t.title, 80), text: text(t.text, 80), grade: grade(t.grade), icon: word(t.icon, 'star'), goal: Math.max(1, numb(t.goal, 1)), type: word(t.type, 'day'), ...(word(t.task) ? { task: t.task } : {}) }));
     for (const [d, l] of Object.entries(obj(o.later))) if (isDay(d)) S.later[d] = arr(l).map(String);
-    if (isDay(o.plan)) S.plan = o.plan; S.backs = arr(o.backs).filter(isDay); if (S.rewards.some((r) => r.id === o.pin)) S.pin = o.pin;
+    if (isDay(o.plan)) S.plan = o.plan; if (isMonth(o.card)) S.card = o.card; for (const k of ['world', 'world2']) if (o[k]) S[k] = text(o[k], 14); S.backs = arr(o.backs).filter(isDay); if (S.rewards.some((r) => r.id === o.pin)) S.pin = o.pin;
     return S;
   }
 
-  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, restart, startKind, setStart, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, removed, bringBack, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
+  root.Rules = { DAYS, MONTHS, POINTS, STEPS, LEVELS, SLOTS, MAX_SLOTS, PER_SLOT, MINI_CAP, iso, toDate, add, gap, wd, monthOf, monthName, daysIn, nextMonth, dayAt, firstTasks, firstRewards, create, cards, card, restart, startKind, setStart, task, live, dailies, tray, entry, ok, openDay, need, progress, judge, goodDays, slots, week, weekCount, tick, setMin, followToday, saveTask, removeTask, removed, bringBack, lastDone, dueOn, pick, schedule, fits, nextFirst, jobLoad, lastActive, comeBack, makeList, ensureMonth, month, award, spare, earned, purse, limitAt, setLimit, money, canGet, coveredIn, tally, stage, levelOf, applyFinds, clean };
 })(globalThis);

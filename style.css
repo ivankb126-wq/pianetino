@@ -205,9 +205,30 @@ button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touc
 .sway{animation:sway 4s ease-in-out infinite alternate}@keyframes sway{from{transform:rotate(calc(var(--w,4deg)*-1))}to{transform:rotate(var(--w,4deg))}}
 .breathe{animation:breathe 4.5s ease-in-out infinite alternate}@keyframes breathe{to{transform:scale(1.025)}}
 .blink{animation:blink 6s linear infinite;transform-box:fill-box;transform-origin:50% 50%}@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
-.it.hop{transform-box:fill-box;transform-origin:50% 100%;animation:hop .8s ease-out .25s 2}@keyframes hop{0%,100%{transform:none}30%{transform:scale(1.16,1.22)}55%{transform:scale(.97,.94)}75%{transform:scale(1.05)}}
+.hop{transform-box:fill-box;transform-origin:50% 100%;animation:hop .8s ease-out .25s 2}@keyframes hop{0%,100%{transform:none}30%{transform:scale(1.16,1.22)}55%{transform:scale(.97,.94)}75%{transform:scale(1.05)}}
 @media (prefers-reduced-motion:reduce){.out>svg,.in>svg{animation:none}}
 
 /* iPhone draws date fields its own way unless told not to */
 input[type=date].field{-webkit-appearance:none;appearance:none;min-width:0;display:block}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
+
+/* saying hello, and postcards */
+.globe{position:relative}
+.bub{position:absolute;z-index:3;max-width:230px;padding:8px 13px 9px;border-radius:16px;background:#fff;color:#23301f;font-size:16px;line-height:1.25;text-align:center;pointer-events:none;animation:pop .3s ease-out}
+.bub b,.bub small{display:block}.bub small{color:#55604f;font-size:14px;margin-top:1px}
+.bub::after{content:'';position:absolute;left:var(--tip);bottom:-6px;width:14px;height:14px;margin-left:-7px;background:#fff;border-radius:3px;transform:rotate(45deg);z-index:-1}
+.bub.under::after{bottom:auto;top:-6px}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.names{margin-top:9px}.names small{display:block;font-weight:500;color:var(--soft);font-size:13px}.names button{text-align:left}
+.mail{width:100%;text-align:left;margin-top:14px}
+.stamp{flex:none;display:grid;place-items:center;width:46px;height:54px;background:#fdf6e6;color:#a8432f;border-radius:3px;outline:3px dotted var(--panel);outline-offset:-2px}
+.stamp svg{width:25px;height:25px}
+.postcard{background:#fdf6e6;color:#3a2a1c;border-radius:16px;padding:10px;margin-top:14px;transform:rotate(-.7deg);box-shadow:0 8px 24px #0005}
+.postcard .picture{margin:0;border-radius:9px}
+.greet{position:absolute;left:13px;right:13px;bottom:9px;margin:0;color:#fff;font:italic 700 29px/1.05 Georgia,serif;text-shadow:0 2px 0 #0007,0 0 12px #000a;pointer-events:none;overflow-wrap:anywhere}
+.greet small{display:block;font-size:16px;font-weight:400;color:inherit}
+.back{display:flex;gap:12px;align-items:flex-start;padding:13px 5px 11px}
+.hand{flex:1;min-width:0;margin:0;font:italic 17px/1.45 Georgia,serif;overflow-wrap:anywhere}.hand b{display:block;margin-top:5px;font-size:20px}
+.stamp.big{width:62px;height:74px;outline-color:#d9c7a4;outline-width:2px;outline-style:dashed;outline-offset:-4px;background:#f6e6c4;align-content:center;gap:3px}.stamp.big svg{width:30px;height:30px}.stamp i{font:700 13px/1 Georgia,serif}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px dotted #cdb98f;padding-top:9px;font-size:13px;text-align:center;line-height:1.25}.facts b{display:block;font-size:20px}
+@media (prefers-reduced-motion:reduce){.bub{animation:none}}

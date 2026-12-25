@@ -1,5 +1,5 @@
 'use strict';
-const R = window.Rules, G = window.Planet, W = window.Worlds, I = window.Icons;
+const R = window.Rules, G = window.Planet, W = window.Worlds, T = window.Words, I = window.Icons;
 const $ = (q) => document.querySelector(q);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -81,7 +81,7 @@ function todayView() {
   <div class="state"><span>${editing ? 'Tap a task to change it.' : word}</span>${back ? '' : `<button class="link" style="margin:-8px 0" data-editing data-k="editing">${editing ? 'Done' : 'Edit'}</button>`}</div>
   <div class="slots c${cols}">${shown.map((y) => slot(y, d)).join('')}${editing || !all.length ? `<div class="slot"><button class="hit" data-new="daily" data-k="new">${coin('gold', 'plus', false)}<b>Add a task</b></button></div>` : ''}</div>
   ${editing || (x && x.full) || !minis(d).length ? '' : `<div class="foot"><button class="link" data-min data-k="min">${low ? 'Back to the full day' : 'Bad day? Do the minimum'}</button></div>`}</section>
-  ${back ? '' : pinned()}${!back && R.gap(S.start, today) < 3 && all.some((y) => y.c > 1) ? '<p class="note">Tap water once for each glass, or hold it to fill it at once.</p>' : ''}
+  ${back ? '' : newCard()}${back ? '' : pinned()}${!back && R.gap(S.start, today) < 3 && all.some((y) => y.c > 1) ? '<p class="note">Tap water once for each glass, or hold it to fill it at once.</p>' : ''}
   ${!back && S.backs.includes(today) ? `<p class="note"><b>Welcome back.</b> ${esc(S.pet)} slept well, and mushrooms grew on your planet while you were away. Nothing was lost. The shortest home job comes first today.</p>` : ''}
   ${!back && today === S.start && get(PAST) ? '<p class="note"><b>This is the real start.</b> The practice days are put aside. You can find them in Settings, under Start date.</p>' : ''}
   ${low ? '<p class="note">Home jobs and goals can wait. Nothing you have is lost, and tomorrow is a normal day again.</p>' : ''}
@@ -89,25 +89,48 @@ function todayView() {
   ${low ? '' : `<div class="h2row"><h2>Goals</h2><button class="link" data-new="goal" data-k="newgoal">Add</button></div>${goals.map((t) => { const on = R.ok(S, t.id, d), w = t.kind === 'goal' ? R.weekCount(S, t.id, d) : 0; return `<div class="card ${pop(t.id) ? 'drop' : ''}"><button class="hitcoin" data-tick="${t.id}" data-k="t-${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}">${plus(t.id)}<span style="--s:58px;display:block">${coin(t.grade, t.icon, on)}</span></button><button class="grow" style="text-align:left" data-edit="${t.id}" data-k="e-${t.id}"><b>${esc(t.name)}</b><small>${t.kind === 'goal' ? `${w} of ${t.week} this week${t.auto && apps[t.auto] === 'found' ? `, from ${APP[t.auto]}` : ''}` : 'Once'}</small>${t.kind === 'goal' ? `<span class="pips">${Array.from({ length: t.week }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button></div>`; }).join('') || '<p class="note">No goals yet.</p>'}`}`;
 }
 
+// ---------- Postcards ----------
+/** The two planets carry the names someone gave them. */
+const world = (ocean) => (ocean ? S.world2 || 'the new planet' : S.world || 'our planet');
+const monthYear = (m) => `${R.monthName(`${m}-01`)} ${m.slice(0, 4)}`;
+/** On Today from the 1st until it was opened. */
+function newCard() {
+  const m = R.cards(S, today).pop(); if (!m || S.card >= m || m !== R.monthOf(R.add(`${R.monthOf(today)}-01`, -1))) return '';
+  return `<button class="card mail" data-card="${m}" data-k="card"><span class="stamp" aria-hidden="true">${svg('globe')}</span><span class="grow"><b>A postcard from ${R.monthName(`${m}-01`)}</b><small>${esc(S.pet)} sent it. Tap to read.</small></span></button>`;
+}
+function album() {
+  const all = R.cards(S, today).reverse();
+  return `<h2>Postcards</h2>${all.length ? `<div class="rows">${all.map((m) => { const c = R.card(S, m), p = W.place(W.newest(c.n.good)); return `<button class="row" data-card="${m}" data-k="card-${m}"><span class="stamp" aria-hidden="true">${svg(p.icon)}</span><span class="grow"><b>${monthYear(m)}</b><small>${p.ages[Math.floor(W.ageOf(p, c.n.good))]}, ${many(c.good, 'good day', 'good days')}</small></span></button>`; }).join('')}</div>` : `<p class="note">${esc(S.pet)} sends one on the 1st of every month, with a picture of how it looked and what you did.</p>`}`;
+}
+function cardSheet() {
+  const c = R.card(S, draft.m), id = W.newest(c.n.good), p = W.place(id), a = Math.floor(W.ageOf(p, c.n.good)), all = R.cards(S, today), i = all.indexOf(draft.m), t = c.top && R.task(S, c.top.id);
+  const go = (m, way, name) => `<button class="icon" data-card="${m || ''}" data-k="card-${way}" aria-label="${name}" ${m ? '' : 'disabled'}>${way === 'a' ? '‹' : '›'}</button>`, fact = (n, one, more) => `<div><b>${num(n)}</b>${n === 1 ? one : more}</div>`;
+  return `<div class="head"><h2>${monthYear(draft.m)}</h2><span class="pair">${go(all[i - 1], 'a', 'Postcard before')}${go(all[i + 1], 'b', 'Next postcard')}</span></div>
+  <article class="postcard"><div class="picture" data-place="${id}">${W.draw(id, c.n)}<p class="greet"><small>Greetings from</small>${id === 'inside' ? `inside ${esc(world())}` : id === 'space' ? 'space' : esc(world(id === 'ocean'))}</p></div>
+  <div class="back"><p class="hand">${T.CARDS[id][a]}${t ? ` Most often you did: ${esc(t.name)}, ${many(c.top.times, 'time', 'times')}.` : ''}<b>${esc(S.pet)}</b></p><span class="stamp big" aria-hidden="true">${svg(p.icon)}<i>${R.monthName(`${c.m}-01`).slice(0, 3)}</i></span></div>
+  <div class="facts">${fact(c.good, 'good day', 'good days')}${fact(c.done, 'tick', 'ticks')}${fact(c.jobs, 'home job', 'home jobs')}${fact(c.trophies, 'trophy', 'trophies')}</div></article>
+  <div class="acts"><button class="btn main" data-close>Close</button></div>`;
+}
+
 // ---------- Planet ----------
 /** The story: inside the planet, the village on it, the planet, space, and a new planet. Each one opens with good days. */
 function planetView() {
   const from = peek ? sample(peek) : S, n = R.tally(from), id = where || W.newest(n.good), p = W.place(id), way = zoom; zoom = '';
-  const top = `<div class="head"><h1>${id === 'planet' || W.isOpen(p, n.good) ? p.title : p.name}</h1><button class="btn" data-open="pet" data-k="pet">Name: ${esc(S.pet)}</button></div>
+  const top = `<div class="head"><h1>${id === 'planet' && S.world ? esc(S.world) : id === 'ocean' && S.world2 && W.isOpen(p, n.good) ? esc(S.world2) : id === 'planet' || W.isOpen(p, n.good) ? p.title : p.name}</h1><button class="btn" data-open="pet" data-k="pet">Names</button></div>
   <div class="seg places" role="group" aria-label="Places">${W.PLACES.map((x) => { const on = W.isOpen(x, n.good); return `<button data-where="${x.id}" data-k="where-${x.id}" aria-pressed="${x.id === id}" ${on ? '' : `aria-label="${x.name}, not open yet"`}>${on ? '' : svg('lock')}${x.id === 'town' && n.good >= x.marks[3] ? 'Town' : x.name}</button>`; }).join('')}</div>`;
   const tryOut = TRY ? `<p class="sub center" style="margin-top:14px">Only while trying it out: look ahead</p><div class="chips peek">${[[0, 'Today'], [14, '2 weeks'], [60, '2 months'], [150, '5 months'], [270, '9 months'], [420, '14 months']].map(([d, t]) => `<button data-peek="${d}" data-k="peek-${d}" aria-pressed="${peek === d}">${t}</button>`).join('')}</div>` : '';
   if (id === 'planet') return top + tryOut + globeView(from, n, way);
   if (!W.isOpen(p, n.good)) return `${top}${tryOut}<div class="picture shut ${way}">${W.draw(id, { ...n, good: 0 })}<div class="soon"><span style="--s:64px">${coin('gold', 'lock', false)}</span><b>Opens in ${many(p.marks[0] - n.good, 'good day', 'good days')}</b><p>${p.tease}</p></div></div>`;
   const a = Math.floor(W.ageOf(p, n.good)), next = p.marks[a + 1], makes = W.KEYS.map((k) => [k, W.row(id, k[0], n)]);
-  return `${top}${tryOut}<div class="picture ${way}">${W.draw(id, n)}</div>
-  <p class="level">${p.ages[a]}</p><p class="sub center">${next ? `${p.ages[a + 1]} in ${many(next - n.good, 'good day', 'good days')}.` : 'This place is complete.'}</p>
+  return `${top}${tryOut}<div class="picture ${way}" data-place="${id}">${W.draw(id, n)}</div>
+  <p class="level">${p.ages[a]}</p><p class="sub center">${next ? `${p.ages[a + 1]} in ${many(next - n.good, 'good day', 'good days')}.` : 'This place is complete.'}</p><p class="center"><button class="link" data-hello data-k="hello">Say hello</button></p>
   <h2>What makes it grow</h2><div class="rows">${makes.map(([[k, name, icon], r]) => `<button class="row" data-hop="${k}" data-k="hop-${k}"><span style="--s:44px">${coin('gold', icon, r.have > 0)}</span><span class="grow"><b>${p.makes[k]}</b><small>From ${k === 'wild' ? 'tasks you add yourself' : k === 'bed' ? 'being in bed on time' : name === 'Italian' ? name : name.toLowerCase()}</small><span class="pips">${Array.from({ length: 6 }, (_, i) => `<i class="${i < Math.ceil(r.have / r.all * 6) ? 'on' : ''}"></i>`).join('')}</span></span><span class="when">${r.done ? 'All here' : r.wait ? 'Later' : `${r.to} to go`}</span></button>`).join('')}</div>
   <p class="note">Tap a row to see where it is. ${makes.some(([, r]) => r.wait) ? 'Later means it comes with more good days. ' : ''}Nothing here ever shrinks, breaks or gets sad.${id === 'ocean' ? ' The green dot in the sky is home.' : ''}</p>`;
 }
 function globeView(S, n, way) {
   const l = R.levelOf(n.good), next = R.LEVELS[l], row = (c, name, small, when, a = '') => `<${a ? 'button' : 'div'} class="row" ${a}><span style="--s:44px">${c}</span><span class="grow"><b>${name}</b><small>${small}</small></span>${when ? `<span class="when">${when}</span>` : ''}</${a ? 'button' : 'div'}>`;
-  return `<div class="globe ${way}" id="globe">${G.globe(S, today, { spin })}</div>
-  <p class="level">Level ${l}</p><p class="sub center">${next !== undefined ? `${G.levelNew(l + 1)} in ${many(next - n.good, 'good day', 'good days')}. ` : 'The highest level. '}Drag to turn it.</p>
+  return `<div class="globe ${way}" id="globe" data-place="planet">${G.globe(S, today, { spin })}</div>
+  <p class="level">Level ${l}</p><p class="sub center">${next !== undefined ? `${G.levelNew(l + 1)} in ${many(next - n.good, 'good day', 'good days')}. ` : 'The highest level. '}Drag to turn it.</p><p class="center"><button class="link" data-hello data-k="hello">Say hello</button></p>
   <h2>What makes it grow</h2><div class="rows">${G.THINGS.map(([k, name, icon, by]) => { const s = R.stage(n[k]), to = R.STEPS[s]; return `<button class="row" data-turn="${k}" data-k="turn-${k}"><span style="--s:44px">${coin('gold', icon, s > 0)}</span><span class="grow"><b>${name}</b><small>From ${by}</small><span class="pips">${R.STEPS.map((_, i) => `<i class="${i < s ? 'on' : ''}"></i>`).join('')}</span></span><span class="when">${to ? `${to - n[k]} to go` : 'Full size'}</span></button>`; }).join('')}
   ${row(coin('bronze', 'tooth', n.daisy > 0), 'Daisies and stars', 'One for each morning and each evening brush')}${row(coin('silver', 'bed', n.lamp > 0), 'Lanterns', 'One for every five nights in bed on time')}${row(coin('platinum', 'cup', n.moons > 0), 'Moons', 'One for each platinum', String(n.moons))}${n.backs ? row(coin('bronze', 'leaf', true), 'Mushrooms', 'They grow while you are away', String(n.backs)) : ''}</div>
   <p class="note">Nothing here ever shrinks, breaks or gets sad. After a break, ${esc(S.pet)} is just asleep.</p>`;
@@ -141,14 +164,14 @@ function daysView() {
 function trophyView() {
   const m = R.monthOf(today), y = m.slice(0, 4);
   const shelf = `<h2>Platinum shelf ${y}</h2><section class="tray" style="margin:0;padding:16px 8px"><div class="year">${R.MONTHS.map((n, i) => { const k = `${y}-${String(i + 1).padStart(2, '0')}`; return `<div class="${k === m ? 'now' : ''}">${coin('platinum', 'cup', !!S.won[`${k}:plat`])}${n.slice(0, 3)}</div>`; }).join('')}</div></section>`;
-  if (!S.lists[m]) return `<h1>Trophies</h1><section class="hero">${coin('platinum', 'cup', false)}<h2 class="plat">Warming up</h2><p class="sub">Your first trophy list starts on 1 ${R.monthName(`${S.firstMonth}-01`)}. Until then every tick already counts for points and for the planet.</p></section>${daysView()}${shelf}`;
+  if (!S.lists[m]) return `<h1>Trophies</h1><section class="hero">${coin('platinum', 'cup', false)}<h2 class="plat">Warming up</h2><p class="sub">Your first trophy list starts on 1 ${R.monthName(`${S.firstMonth}-01`)}. Until then every tick already counts for points and for the planet.</p></section>${daysView()}${album()}${shelf}`;
   // On the first of a month yesterday can still be ticked, so last month's list stays open that day.
   const pm = R.monthOf(R.add(today, -1)), open = pm !== m && S.lists[pm] ? R.month(S, pm).list.filter((t) => t.type === 'hand') : [];
   const last = open.length ? `<h2>${R.monthName(`${pm}-01`)}, last chance today</h2><div class="rows">${open.map((t) => `<button class="row" data-hand="${t.id}" data-m="${pm}" data-k="hand-last" aria-pressed="${t.done}"><span style="--s:46px">${coin(t.grade, t.icon, t.done)}</span><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.text)}</small></span></button>`).join('')}</div>` : '';
   const { list, plat } = R.month(S, m), n = R.spare(S, m, today), sorted = [...list].sort((a, b) => (a.done - b.done) || (b.have / b.goal - a.have / a.goal));
   const line = (t) => `<span style="--s:46px">${coin(t.grade, t.icon, t.done)}</span><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.text)}${t.goal > 1 && t.type !== 'good' ? `, ${t.goal} ${{ goal: 'times', jobs: 'done' }[t.type] || 'days'}` : ''}${t.type === 'hand' && !t.done ? '. Tap when it is done.' : ''}</small>${t.done || t.goal === 1 ? '' : `<span class="meter ${t.grade}"><i style="width:${t.have / t.goal * 100}%"></i></span>`}</span><span class="when">${t.done ? `+${R.POINTS[t.grade]}` : t.goal === 1 ? '' : `${t.have} of ${t.goal}`}</span>`;
   return `<h1>${R.monthName(today)} trophies</h1><section class="hero">${coin('platinum', 'cup', plat.done, Math.min(100, plat.have / plat.goal * 100))}<h2 class="plat">${plat.title}</h2><p class="sub">${plat.done ? 'Yours. It stands on the shelf for good.' : `${Math.min(plat.have, plat.goal)} of ${plat.goal} trophies. ${n >= 0 ? `You can still miss ${many(n, 'whole day', 'whole days')} and get it.` : `Out of reach this month. The others still count, and ${R.monthName(`${R.nextMonth(m)}-01`)} starts a new list.`}`}</p>${plat.done ? '' : '<p class="sub small">One trophy may stay open, but not the good days.</p>'}</section>
-  <h2>This month</h2><div class="rows">${sorted.map((t) => (t.type === 'hand' ? `<button class="row" data-hand="${t.id}" data-m="${m}" data-k="hand" aria-pressed="${t.done}">${line(t)}</button>` : `<div class="row">${line(t)}</div>`)).join('')}</div>${last}${daysView()}${shelf}`;
+  <h2>This month</h2><div class="rows">${sorted.map((t) => (t.type === 'hand' ? `<button class="row" data-hand="${t.id}" data-m="${m}" data-k="hand" aria-pressed="${t.done}">${line(t)}</button>` : `<div class="row">${line(t)}</div>`)).join('')}</div>${last}${daysView()}${album()}${shelf}`;
 }
 
 // ---------- Shop ----------
@@ -176,10 +199,10 @@ function startView() {
   <p class="sub">You can change, add and remove everything later.</p><p class="sub" id="err" role="alert"></p>
   <button class="btn main wide" style="margin-top:14px" data-begin>Start</button><div class="foot"><button class="link" data-import>I have a backup</button>${TRY ? '<button class="link" data-sample style="margin-left:18px">Look around with sample data</button>' : ''}</div>`;
 }
-/** Made-up days up to yesterday, for looking around: three weeks, or as many as asked. */
+/** Made-up days up to yesterday, for looking around: forty days, or as many as asked. */
 const samples = {};
-function sample(days = 21) {
-  if (days !== 21 && samples[days]) return samples[days];
+function sample(days = 40) {
+  if (days !== 40 && samples[days]) return samples[days];
   const s = R.create(R.add(today, -days));
   for (let i = 0; i < days; i++) {
     const d = R.add(s.start, i); R.ensureMonth(s, d); if (i % 6 === 4) continue;
@@ -187,7 +210,7 @@ function sample(days = 21) {
     if (i % 3 === 0) R.tick(s, 'gym', d); if (i % 2) R.tick(s, 'cook', d);
     const j = R.pick(s, d); if (j && i % 5) R.tick(s, j.id, d); R.award(s, R.monthOf(d));
   }
-  R.ensureMonth(s, today); if (days !== 21) samples[days] = s; return s;
+  R.ensureMonth(s, today); if (days !== 40) samples[days] = s; return s;
 }
 
 // ---------- Sheets ----------
@@ -227,7 +250,8 @@ function settingsSheet() {
 const limitSheet = () => `<h2>Money limit</h2><h3><label for="f-limit">Euros a month for rewards</label></h3><input class="field" id="f-limit" data-field="limit" type="number" inputmode="numeric" min="0" value="${esc(draft.limit)}"><p class="sub">It counts from this month on. The app never pays for anything, it only tells you when a reward fits.</p><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
 const buySheet = () => { const r = S.rewards.find((x) => x.id === draft.id); return `<h2>Get this?</h2><p style="margin-top:10px">${esc(r.name)} takes ${num(r.pts)} points${r.eur ? ` and ${eur(r.eur)} of your limit` : ''}. You keep ${num(R.purse(S) - r.pts)} points.</p>${r.eur ? '<p class="sub">You buy it yourself. The app does not pay.</p>' : ''}<div class="acts"><button class="btn" data-close>Not now</button><button class="btn main" data-save>Get it</button></div>`; };
 const backSheet = () => { const b = S.bought.find((x) => x.id === draft.id); return b ? `<h2>Give this back?</h2><p style="margin-top:10px">${esc(b.name)} leaves your list${b.decor ? ' and your planet' : ''}, and you get ${num(b.pts)} points back${b.eur ? `, with ${eur(b.eur)} of your limit` : ''}.</p><div class="acts"><button class="btn" data-close>Keep it</button><button class="btn main" data-save>Give back</button></div>` : '<div class="acts"><button class="btn" data-close>Close</button></div>'; };
-const petSheet = () => `<h2>Name your creature</h2><h3><label for="f-pet">Name</label></h3><input class="field" id="f-pet" data-field="pet" maxlength="14" value="${esc(draft.pet)}" autocomplete="off"><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
+const nameField = (k, title, list) => `<h3><label for="f-${k}">${title}</label></h3><input class="field" id="f-${k}" data-field="${k}" maxlength="14" value="${esc(draft[k])}" placeholder="No name yet" autocomplete="off"><div class="chips names">${list.map(([n, what]) => `<button data-set="${k}" data-v="${n}" data-k="${k}-${n}" aria-pressed="${draft[k] === n}"><span>${n}<small>${what}</small></span></button>`).join('')}</div>`;
+const petSheet = () => `<h2>Names</h2><h3><label for="f-pet">Your creature</label></h3><input class="field" id="f-pet" data-field="pet" maxlength="14" value="${esc(draft.pet)}" autocomplete="off">${nameField('world', 'Your planet', T.NAMES.home)}${W.isOpen(W.place('ocean'), R.goodDays(peek ? sample(peek) : S)) ? nameField('world2', 'The new planet', T.NAMES.ocean) : ''}<p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>`;
 /** What the chosen date will do, in plain words. */
 function beginSays(d) {
   if (!d) return 'Pick a day.';
@@ -239,7 +263,7 @@ function beginSays(d) {
 }
 const beginSheet = () => { const old = past(); return `<h2>Start date</h2><h3><label for="f-date">Your first real day</label></h3><input class="field" id="f-date" data-field="date" type="date" min="${R.add(today, -30)}" max="${R.add(today, 366)}" value="${esc(draft.date)}"><p class="sub" id="says" role="status">${beginSays(draft.date)}</p><p class="sub" id="err" role="alert"></p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Save</button></div>${old ? `<h3>Put aside</h3><p class="sub">${many(Object.keys(old.days).length, 'day', 'days')} from before the last clean start, with ${num(R.purse(old))} points. Swapping puts aside what is in the app now, so you can always swap again.</p><div class="acts"><button class="btn" data-swap>Swap them</button></div>` : ''}`; };
 const importSheet = () => `<h2>Use this backup?</h2><p style="margin-top:10px">It has ${many(Object.keys(draft.data.days).length, 'day', 'days')}, level ${R.levelOf(R.goodDays(draft.data))} and ${num(R.purse(draft.data))} points.${S ? ' It replaces everything that is in the app now.' : ''}</p><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn main" data-save>Use it</button></div>`;
-const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Name'], begin: [beginSheet, 'Start date'], restore: [importSheet, 'Backup'] };
+const SHEETS = { task: [taskSheet, 'Task'], reward: [rewardSheet, 'Reward'], settings: [settingsSheet, 'Settings'], limit: [limitSheet, 'Money limit'], buy: [buySheet, 'Get a reward'], giveback: [backSheet, 'Give back'], pet: [petSheet, 'Names'], card: [cardSheet, 'Postcard'], begin: [beginSheet, 'Start date'], restore: [importSheet, 'Backup'] };
 
 // ---------- Drawing ----------
 const TABS = [['today', 'Today', 'tray'], ['planet', 'Planet', 'globe'], ['home', 'Home jobs', 'home'], ['trophies', 'Trophies', 'cup'], ['shop', 'Shop', 'gift']];
@@ -318,7 +342,7 @@ function saveSheet() {
     if (kind === 'clean') { where = ''; peek = 0; tab = 'today'; back = 0; sheet = draft = null; draw(true); } else close();
     return void look();
   }
-  if (sheet === 'pet') { const n = x.pet.trim(); if (!n) return fail('Write a name first.', 'pet'); S.pet = n; save(); return close(); }
+  if (sheet === 'pet') { const n = x.pet.trim(); if (!n) return fail('Write a name first.', 'pet'); S.pet = n; for (const k of ['world', 'world2']) { const w = (x[k] || '').trim(); if (w) S[k] = w; else delete S[k]; } save(); return close(); }
   x.name = x.name.trim(); if (!x.name) return fail('Give it a name first.', 'name');
   if (sheet === 'reward') {
     const eur = String(x.eur).trim() === '' ? NaN : Math.round(Number(x.eur) * 100) / 100; x.pts = Math.round(Number(x.pts)); if (eur >= 0) x.eur = eur; delete x.own;
@@ -354,12 +378,34 @@ function begin() {
   S = R.create(today, { pet, limit, tasks: R.firstTasks().filter((t) => !start.off[t.id]) }); if (day > today) S.plan = day; start = null; R.ensureMonth(S, today); tab = 'today'; save(); draw(true); look();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
+// ---------- Hello ----------
+/** Everybody in a picture who can answer: [element, middle x, middle y]. Inner ones only count once. */
+function folk(box) {
+  const r = box.getBoundingClientRect();
+  return [...box.querySelectorAll('[data-who], .buddy')].filter((g) => !g.parentElement.closest('[data-who]')).map((g) => { const b = g.getBoundingClientRect(); return [g, b.left + b.width / 2 - r.left, b.top + b.height / 2 - r.top, b.top - r.top, Math.max(b.width, b.height) / 2]; }).filter(([, x, y]) => x > 6 && y > 6 && x < r.width - 6 && y < r.height - 6);
+}
+let hush = 0;
+function talk(box, [g, x, y, top]) {
+  const who = g.dataset.who || (/asleep|night/.test(g.getAttribute('class')) ? 'asleep' : ''), h = new Date(now()).getHours(), [a, b] = T.hello(box.dataset.place, who, h >= 22 || h < 4), old = box.querySelector('.bub'); if (old) old.remove();
+  const d = document.createElement('div'); d.className = 'bub'; d.setAttribute('role', 'status'); d.innerHTML = `<b${b ? ' lang="it"' : ''}>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}`; box.append(d);
+  const w = d.offsetWidth, t = d.offsetHeight, left = Math.min(box.clientWidth - w - 8, Math.max(8, x - w / 2)), under = top - t - 10 < 6;
+  d.style.left = `${left}px`; d.style.top = `${under ? Math.min(box.clientHeight - t - 8, 2 * y - top + 9) : top - t - 10}px`; d.style.setProperty('--tip', `${Math.min(w - 16, Math.max(16, x - left))}px`); if (under) d.classList.add('under');
+  g.classList.remove('hop'); g.getBoundingClientRect(); if (!g.classList.contains('buddy')) g.classList.add('hop');
+  clearTimeout(hush); hush = setTimeout(() => d.remove(), 4200);
+}
+/** The nearest one to the finger answers. The small ones are only a few points wide, so near is enough. */
+function greet(box, e) {
+  if (moved > 8) return; const r = box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const near = folk(box).map((f) => [Math.max(0, Math.hypot(f[1] - x, f[2] - y) - Math.min(f[4], 40) * .6), f]).sort((a, b) => a[0] - b[0])[0];
+  if (near && near[0] < 26) talk(box, near[1]);
+}
 function turn(to, smooth) { spin = to; const g = $('#globe .spin'); if (g) { g.style.transition = smooth ? 'transform .8s cubic-bezier(.3,.7,.3,1)' : 'none'; g.style.transform = `rotate(${spin}deg)`; } }
 
 document.addEventListener('click', (e) => {
   if (held) { held = false; return; }
   pull(); // Another window may have saved something.
   if (e.target.hasAttribute && e.target.hasAttribute('data-veil')) return close();
+  const box = e.target.closest('[data-place]'); if (box && !e.target.closest('button')) return greet(box, e);
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
   if (D.tab) { if (tab !== D.tab) { spin = 0; few = null; seen = ''; peek = 0; } tab = D.tab; editing = false; draw(true); }
   else if (D.back) { back = +D.back; editing = false; draw(true); }
@@ -393,8 +439,10 @@ document.addEventListener('click', (e) => {
   else if (D.where) { const at = (x) => W.PLACES.findIndex((p) => p.id === x), old = where || W.newest(R.tally(peek ? sample(peek) : S).good); zoom = at(D.where) > at(old) ? 'out' : at(D.where) < at(old) ? 'in' : ''; where = D.where; spin = 0; draw(); }
   else if (D.hop) { $('#screen').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); const its = [...document.querySelectorAll(`.picture .it[data-k="${D.hop}"]`)]; its.filter((g) => !g.classList.contains('fade') && !its.some((o) => o !== g && o.contains(g))).forEach((g) => { g.classList.remove('hop'); g.getBoundingClientRect(); g.classList.add('hop'); }); }
   else if (TRY && D.peek) { peek = +D.peek; where = ''; zoom = 'out'; draw(); }
+  else if ('hello' in D) { const box = $('#screen [data-place]'), r = box.getBoundingClientRect(), all = folk(box); if (all.length) talk(box, all[Math.floor(Math.random() * all.length)]); if (r.top < 0) $('#screen').scrollTo({ top: 0 }); }
+  else if (D.card) { if (!S.card || D.card > S.card) { S.card = D.card; save(); } if (sheet === 'card') { draft.m = D.card; draw(); } else open('card', { m: D.card }); }
   else if ('swap' in D) { const old = past(); if (old && setAside()) { S = old; delete S.plan; where = ''; tab = 'today'; back = 0; sheet = draft = null; newDay(); save(); draw(true); look(); } }
-  else if (D.open) open(D.open, { date: S.plan || S.start, limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet });
+  else if (D.open) open(D.open, { date: S.plan || S.start, limit: R.limitAt(S, R.monthOf(today) < S.firstMonth ? S.firstMonth : R.monthOf(today)), pet: S.pet, world: S.world || '', world2: S.world2 || '' });
   else if (D.setlook) { S.look = D.setlook; save(); draw(); }
   else if (D.set) { draft[D.set] = D.v; draw(); }
   else if ('save' in D) saveSheet();
@@ -420,14 +468,15 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) close(); });
 // Holding a counted task (water) fills it at once. Dragging turns the planet.
-let grab = null;
+let grab = null, moved = 0;
 const letGo = () => { clearTimeout(holdTimer); grab = null; };
 document.addEventListener('pointerdown', (e) => {
+  moved = 0;
   held = false;
   const h = e.target.closest('[data-hold]'); if (h) { grab = { x: e.clientX, y: e.clientY }; holdTimer = setTimeout(() => { held = true; tick(h.dataset.tick, viewDay(), { fill: true }); setTimeout(() => { held = false; }, 700); }, 500); }
   else if (e.target.closest('#globe')) grab = { x: e.clientX, from: spin };
 });
-document.addEventListener('pointermove', (e) => { if (!grab) return; if (grab.from === undefined) { if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) > 10) letGo(); } else turn(grab.from + (e.clientX - grab.x) * .5); });
+document.addEventListener('pointermove', (e) => { if (!grab) return; moved = Math.max(moved, Math.abs(e.clientX - grab.x)); if (grab.from === undefined) { if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) > 10) letGo(); } else turn(grab.from + (e.clientX - grab.x) * .5); });
 for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, letGo);
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
 
