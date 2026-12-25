@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-look="felt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f3b30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pianetino">
+<title>Pianetino</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="phone" id="phone">
+  <main id="screen" tabindex="-1"></main>
+  <nav class="tabs" id="tabs" aria-label="Screens" hidden></nav>
+  <div id="over"></div>
+  <div id="banner" role="status"></div>
+  <input type="file" id="file" accept="application/json,.json" hidden>
+</div>
+<script>
+// Opened from the Week page (one icon for all the apps): show a way back.
+(function () {
+  try {
+    if (sessionStorage.getItem('from-week') !== '1') return;
+    var link = document.createElement('a');
+    link.href = '/week/'; link.className = 'week'; link.textContent = '‹ Back to Week';
+    document.getElementById('phone').prepend(link);
+  } catch (e) {}
+})();
+</script>
+<script src="rules.js"></script>
+<script src="icons.js"></script>
+<script src="planet.js"></script>
+<script src="ideas.js"></script>
+<script src="sources.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
